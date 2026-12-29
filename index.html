@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<title>Tonnage workout log</title>
+<meta name="claude:search" content="A phone-first workout tracker and gym log. Start a routine, slide the weight and reps dials, and log each set with one tap; rest timer, supersets, plate and warm-up calculators, 198 exercises with form cues, PRs, workout calendar, and JSON or CSV export. Dark charcoal with one orange-red accent and large condensed numerals. Similar to Strong or Hevy.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121314">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tonnage">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"><main id="view"></main><div id="mini"></div><nav id="tabs" aria-label="Main"></nav><div id="toast"></div><div id="pr"></div></div>
+<input type="file" id="file" accept=".json,.csv,application/json,text/csv" hidden>
+<script src="js/exercises.js"></script>
+<script src="js/core.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
