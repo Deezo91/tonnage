@@ -30,6 +30,7 @@ function setText(e, s, u) {
   const w = toU(s.w || 0, u);
   if (e.track === 't') return (w ? w + ' × ' : '') + mmss(s.t || 0);
   if (e.track === 'dt') return (s.d ? distU(s.d, u) + ' ' + dUnit(u) + ' · ' : '') + mmss(s.t || 0);
+  if (!s.r && s.t) return (w ? w + ' × ' : '') + mmss(s.t); /* timed in an interval workout */
   if (e.track === 'br') return (w ? '+' + w : 'BW') + ' × ' + (s.r || 0);
   if (e.track === 'as') return '−' + w + ' × ' + (s.r || 0);
   return w + ' × ' + (s.r || 0);
@@ -200,10 +201,10 @@ const str = (v, n = 200) => typeof v === 'string' ? v.slice(0, n) : '';
 const num = (v, max = 1e6) => { v = Number(v); return Number.isFinite(v) ? clamp(v, 0, max) : 0; };
 const cid = v => /^[\w-]{1,80}$/.test(v) ? v : uid();
 const cleanSet = s => ({ id: cid(s.id), type: ['warm', 'work', 'drop', 'fail'].includes(s.type) ? s.type : 'work', w: num(s.w, 2000), r: num(s.r, 1000), t: num(s.t, 86400), d: num(s.d, 1000), rpe: s.rpe ? clamp(Number(s.rpe) || 0, 1, 10) : null, note: str(s.note, 1000), done: !!s.done, at: num(s.at, 1e14) });
-const cleanEx = x => ({ id: cid(x.id), exId: cid(x.exId), ss: !!x.ss, skip: !!x.skip, note: str(x.note, 1000), rest: x.rest == null ? null : num(x.rest, 3600), target: num(x.target, 86400) || null, sets: (Array.isArray(x.sets) ? x.sets : []).map(cleanSet) });
+const cleanEx = x => ({ id: cid(x.id), exId: cid(x.exId), ss: !!x.ss, skip: !!x.skip, note: str(x.note, 1000), rest: x.rest == null ? null : num(x.rest, 3600), target: num(x.target, 86400) || null, ...(x.sch && ['pct', 'lin', 'dbl'].includes(x.sch.k) ? { sch: { k: x.sch.k, n: num(x.sch.n, 50), r: num(x.sch.r, 3600), hi: num(x.sch.hi, 3600), dl: !!x.sch.dl } } : {}), sets: (Array.isArray(x.sets) ? x.sets : []).map(cleanSet) });
 function cleanWorkout(w) {
   const start = num(w.start, 1e14); if (!start || !Array.isArray(w.ex)) throw new Error('A workout in this file is damaged.');
-  return { id: cid(w.id), name: str(w.name) || 'Workout', start, end: Math.max(start, num(w.end, 1e14)), note: str(w.note, 4000), routineId: w.routineId ? cid(w.routineId) : null, ex: w.ex.map(cleanEx) };
+  return { id: cid(w.id), name: str(w.name) || 'Workout', start, end: Math.max(start, num(w.end, 1e14)), note: str(w.note, 4000), routineId: w.routineId ? cid(w.routineId) : null, ...(w.pg && w.pg.id ? { pg: { id: cid(w.pg.id), w: num(w.pg.w, 99), d: num(w.pg.d, 9) } } : {}), ...(w.iv && typeof w.iv === 'object' ? { iv: cleanHiit(w.iv) } : {}), ex: w.ex.map(cleanEx) };
 }
 const cleanRoutine = r => ({ id: cid(r.id), name: str(r.name) || 'Routine', at: num(r.at, 1e14), ex: (Array.isArray(r.ex) ? r.ex : []).map(x => ({ exId: cid(x.exId), sets: clamp(num(x.sets) || 3, 1, 30), reps: num(x.reps, 86400) || 10, rest: x.rest == null ? null : num(x.rest, 3600), ss: !!x.ss })) });
 const cleanExercise = e => ({ id: cid(e.id), name: str(e.name) || 'Exercise', primary: MUSCLES[e.primary] ? e.primary : 'chest', secondary: (Array.isArray(e.secondary) ? e.secondary : []).filter(m => MUSCLES[m]), equip: EQUIP[e.equip] ? e.equip : 'ot', move: MOVES[e.move] ? e.move : 'iso', track: ['wr', 'br', 'as', 't', 'dt'].includes(e.track) ? e.track : 'wr', cues: (Array.isArray(e.cues) ? e.cues : []).map(c => str(c)).filter(Boolean), mistakes: (Array.isArray(e.mistakes) ? e.mistakes : []).map(c => str(c)).filter(Boolean), custom: true, archived: !!e.archived });
@@ -212,18 +213,18 @@ function cleanSettings(s) {
   for (const k in DEFAULTS) if (typeof s[k] === typeof DEFAULTS[k]) o[k] = s[k];
   o.unit = o.unit === 'kg' ? 'kg' : 'lb'; o.mode = o.mode === 'light' ? 'light' : 'dark'; o.effort = ['rpe', 'rir', 'off'].includes(o.effort) ? o.effort : 'rpe';
   for (const u of ['Lb', 'Kg']) { o['plates' + u] = (Array.isArray(s['plates' + u]) ? s['plates' + u] : DEFAULTS['plates' + u]).map(Number).filter(n => n > 0); o['step' + u] = o['step' + u] > 0 ? o['step' + u] : DEFAULTS['step' + u]; }
-  o.bar = num(o.bar, 100);
+  o.bar = num(o.bar, 100); if (s.hiit) o.hiit = cleanHiit(s.hiit);
   return o;
 }
 /* backup file → list of clean records */
 function readBackup(text) {
   let j; try { j = JSON.parse(text); } catch { throw new Error('That file isn’t valid JSON.'); }
   if (!j || j.app !== 'tonnage' || !Array.isArray(j.records)) throw new Error('This isn’t a DeezoFit backup file.');
-  const by = { w: cleanWorkout, r: cleanRoutine, x: cleanExercise, a: w => ({ ...cleanWorkout(w), cur: [0, 0], rest: null }), s: cleanSettings, d: cleanDay, u: cleanFood, n: cleanPlan,
+  const by = { w: cleanWorkout, r: cleanRoutine, x: cleanExercise, a: w => ({ ...cleanWorkout(w), cur: [0, 0], rest: null, ...(w.hiit && w.hiit.h ? { hiit: { h: cleanHiit(w.hiit.h), acc: num(w.hiit.acc, 1e5), t0: 0, rounds: num(w.hiit.rounds, 500), skip: [] } } : {}) }), p: cleanProgram, s: cleanSettings, d: cleanDay, u: cleanFood, n: cleanPlan,
     m: m => ({ rest: m.rest == null ? null : num(m.rest, 3600), step: num(m.step, 100) || null, bar: m.bar == null ? null : num(m.bar, 200) }) };
   return j.records.filter(r => r && typeof r.k === 'string' && by[r.k[0]] && r.k[1] === ':' && r.v && typeof r.v === 'object').map(r => {
     const v = by[r.k[0]](r.v), id = r.k.slice(2);
-    return { k: r.k[0] + ':' + ('wrxu'.includes(r.k[0]) ? v.id : { a: 'active', s: 'settings', n: 'plan' }[r.k[0]] || cid(id)), v, at: num(r.at, 1e14) || 1 };
+    return { k: r.k[0] + ':' + ('wrxup'.includes(r.k[0]) ? v.id : { a: 'active', s: 'settings', n: 'plan' }[r.k[0]] || cid(id)), v, at: num(r.at, 1e14) || 1 };
   });
 }
-if (typeof module !== 'undefined') module.exports = { analyse, livePRs, nextSet, prevSet, plateLoad, warmups, toCSV, fromCSV, parseCSV, e1rm, toU, fromU, tidy, LB, group, readBackup, volume, setText };
+if (typeof module !== 'undefined') module.exports = { analyse, livePRs, nextSet, prevSet, plateLoad, warmups, toCSV, fromCSV, parseCSV, e1rm, toU, fromU, tidy, LB, group, readBackup, volume, setText, cleanWorkout, mmss, clamp, num, cid, str };

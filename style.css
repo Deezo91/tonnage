@@ -140,3 +140,11 @@ label.f{display:block;font-weight:600}label.f>*{margin-top:6px;font-weight:400}
 .scan{position:relative;height:220px;border-radius:14px;overflow:hidden;background:var(--s2)}.scan img{width:100%;height:100%;object-fit:cover;opacity:.75}.scan>i{position:absolute;left:0;right:0;top:0;height:3px;background:var(--ok);box-shadow:0 0 14px var(--ok);animation:scan 1.6s ease-in-out infinite alternate}@keyframes scan{to{transform:translateY(217px)}}
 .pic2 span{position:absolute;right:8px;bottom:8px;padding:5px 11px;border-radius:13px;background:#000b;color:#fff;font-size:13px}.pic2.on span{display:none}.pic2{position:relative;display:block;width:100%;height:190px;border-radius:14px;overflow:hidden;background:var(--s2);flex:none}.pic2 img{width:100%;height:100%;object-fit:cover;object-position:top}.pic2.on{height:auto}.pic2.on img{height:auto;display:block}
 input.warn{border-color:var(--warn)!important;box-shadow:0 0 0 1px var(--warn)}.warnt{color:var(--warn);font-weight:600}:root{--warn:#ffc247}:root[data-mode=light]{--warn:#8a5a00}
+
+/* plans and intervals */
+.why{color:var(--ok)!important}.rad.dn{background:var(--ok);border-color:var(--ok);color:var(--bg)}.bk{display:grid;grid-template-columns:auto 1fr;gap:10px}
+.ws{display:grid;grid-template-columns:auto 1fr auto;gap:10px 14px;align-items:center;font-size:14px}.ws .mb{margin:0;height:7px}.ws b{font-weight:600;font-variant-numeric:tabular-nums;text-align:end}
+.gap2{display:flex;flex-direction:column;gap:16px}.hv{display:flex;flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;gap:14px;text-align:center}
+.hl{font:600 20px/1.2 var(--num)}.hl span{display:block;font-size:15px;font-weight:400;color:var(--mut);margin-top:6px}.hc{font:600 clamp(72px,27vw,128px)/1 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.03em}.hv h2{font-size:24px}
+.hb2{width:100%;height:10px;border-radius:5px;background:var(--s2);overflow:hidden}.hb2 i{display:block;height:100%;background:var(--ink);transform-origin:left}.hk-work .hl,.hk-work .hc{color:var(--ok)}.hk-work .hl span{color:var(--mut)}.hk-work .hb2 i{background:var(--ok)}
+.hq{display:grid;grid-template-columns:72px 1fr 72px;gap:8px}.hq .btn{padding:0;min-height:58px}
