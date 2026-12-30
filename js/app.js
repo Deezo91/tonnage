@@ -666,7 +666,7 @@ async function readPhoto(file, to) {
   const fail = (t, m) => end(() => { if (P) URL.revokeObjectURL(P.url); scanFailed(t, m, to); });
   try { P = await photoPixels(file); } catch { return fail('Couldn’t open that photo', 'Try taking it again.'); }
   if (over) return URL.revokeObjectURL(P.url); draw(L);
-  slow = setTimeout(() => { const m = $('#sm'); if (m) m.textContent = 'Still going. The first scan also downloads the label reader (about 26 MB), then it works offline.'; }, 6000);
+  slow = setTimeout(() => { const m = $('#sm'); if (m) m.textContent = 'Still going. The first scan also downloads the label reader (about 13 MB), then it works offline.'; }, 6000);
   let w; try { w = readerOn(); } catch { return fail('The label reader can’t run here', 'Use the app from your home screen, or type the label in.'); }
   const gone = () => { readerOff(); fail('Couldn’t load the label reader', navigator.onLine === false ? 'The first scan needs internet. After that it works offline.' : 'Check your connection and try again.'); };
   w.onerror = gone;
