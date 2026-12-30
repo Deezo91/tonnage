@@ -180,7 +180,7 @@ function parseCSV(text) {
 function fromCSV(text, known) {
   const { head, rows } = parseCSV(text);
   const need = ['workout_id', 'start', 'exercise', 'weight', 'reps'];
-  if (need.some(n => !head.includes(n))) throw new Error('This CSV isn’t a Tonnage export. It needs the columns ' + need.join(', ') + '.');
+  if (need.some(n => !head.includes(n))) throw new Error('This CSV isn’t a DeezoFit export. It needs the columns ' + need.join(', ') + '.');
   const ws = new Map(), custom = new Map();
   rows.forEach(r => {
     const start = Date.parse(r.start); if (!start) return;
@@ -218,7 +218,7 @@ function cleanSettings(s) {
 /* backup file → list of clean records */
 function readBackup(text) {
   let j; try { j = JSON.parse(text); } catch { throw new Error('That file isn’t valid JSON.'); }
-  if (!j || j.app !== 'tonnage' || !Array.isArray(j.records)) throw new Error('This isn’t a Tonnage backup file.');
+  if (!j || j.app !== 'tonnage' || !Array.isArray(j.records)) throw new Error('This isn’t a DeezoFit backup file.');
   const by = { w: cleanWorkout, r: cleanRoutine, x: cleanExercise, a: w => ({ ...cleanWorkout(w), cur: [0, 0], rest: null }), s: cleanSettings, d: cleanDay, u: cleanFood, n: cleanPlan,
     m: m => ({ rest: m.rest == null ? null : num(m.rest, 3600), step: num(m.step, 100) || null, bar: m.bar == null ? null : num(m.bar, 200) }) };
   return j.records.filter(r => r && typeof r.k === 'string' && by[r.k[0]] && r.k[1] === ':' && r.v && typeof r.v === 'object').map(r => {

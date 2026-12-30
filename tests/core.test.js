@@ -28,7 +28,7 @@ test('CSV round trip', () => {
   const src = [W('w1', 1.7e12, [S(225, 5, { rpe: 8.5, note: 'a,"b"' }), S(95, 10, { type: 'warm' })]), W('w2', 1.71e12, [S(0, 0, { t: 1500, d: 5 })], 'outdoor-run')];
   for (const u of ['lb', 'kg']) { const out = C.fromCSV(C.toCSV(src, exOf, u), id => exOf(id)).workouts;
     out.forEach((w, i) => { a.equal(w.name, src[i].name); a.equal(w.note, src[i].note); a.equal(w.start, src[i].start); w.ex[0].sets.forEach((s, j) => { const q = src[i].ex[0].sets[j]; a.ok(Math.abs(s.w - q.w) < .001 && Math.abs(s.d - q.d) < .01); a.deepEqual([s.r, s.t, s.type, s.rpe, s.note], [q.r, q.t, q.type, q.rpe, q.note]); }); }); }
-  a.throws(() => C.fromCSV('a,b\n1,2', () => null), /isn’t a Tonnage/);
+  a.throws(() => C.fromCSV('a,b\n1,2', () => null), /isn’t a DeezoFit/);
 });
 test('bad backups are refused', () => { a.throws(() => C.readBackup('nope')); a.throws(() => C.readBackup('{"x":1}')); a.throws(() => C.readBackup('{"app":"tonnage","records":[{"k":"w:1","v":{"start":0}}]}')); });
 test('calorie plan: Mifflin-St Jeor, 500 a day per lb, never below the floor', () => {

@@ -1,4 +1,4 @@
-# Tonnage
+# DeezoFit
 
 Workout and food log. Plain HTML, CSS and JavaScript with no build step and no accounts.
 

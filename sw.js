@@ -1,5 +1,6 @@
 /* Offline cache. Change V whenever any file changes so phones pick up the new version. */
-const V = 'tonnage-7';
+/* 'tonnage' is the app's first name. It stays in storage names so saved data carries over. */
+const V = 'tonnage-8';
 /* The label reader's big files (about 13 MB) are fetched on the first scan and kept across updates. Raise the number if they change. */
 const BIG = 'labelreader-1', isBig = u => /\/ocr\/(ort\.|.*\.onnx$)/.test(u);
 const FILES = ['./', 'index.html', 'style.css', 'manifest.json', 'js/exercises.js', 'js/foods.js', 'js/label.js', 'ocr/worker.js', 'js/core.js', 'js/store.js', 'js/app.js', 'fonts/sora.woff2', 'img/barbell.jpg', 'img/rack.jpg', 'img/dumbbells.jpg', 'img/kettle.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-180.png'];
