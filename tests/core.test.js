@@ -1,6 +1,6 @@
 // node --test tests/core.test.js
 const test = require('node:test'), a = require('node:assert');
-Object.assign(globalThis, require('../js/exercises.js'));
+Object.assign(globalThis, require('../js/exercises.js'), require('../js/foods.js'));
 const C = require('../js/core.js');
 const exOf = id => LIBRARY.find(e => e.id === id);
 const S = (w, r, o = {}) => ({ id: 's' + Math.random().toString(36).slice(2), type: 'work', w: C.fromU(w, 'lb'), r, t: 0, d: 0, rpe: null, note: '', done: true, at: 1, ...o });
@@ -31,3 +31,14 @@ test('CSV round trip', () => {
   a.throws(() => C.fromCSV('a,b\n1,2', () => null), /isn’t a Tonnage/);
 });
 test('bad backups are refused', () => { a.throws(() => C.readBackup('nope')); a.throws(() => C.readBackup('{"x":1}')); a.throws(() => C.readBackup('{"app":"tonnage","records":[{"k":"w:1","v":{"start":0}}]}')); });
+test('calorie plan: Mifflin-St Jeor, 500 a day per lb, never below the floor', () => {
+  const p = makePlan({ sex: 'm', age: 30, h: 180, w: 80, act: 'mod', goal: 'cut', rate: 1 });
+  a.equal(p.rest, 1780); a.equal(p.maint, 2759); a.equal(p.k, 2259); a(Math.abs(p.p * 4 + p.c * 4 + p.f * 9 - p.k) < 10);
+  a.equal(makePlan({ sex: 'f', age: 40, h: 160, w: 60, act: 'sit', goal: 'cut', rate: 2 }).k, 1200);
+  a.equal(makePlan({ sex: 'm', age: 30, h: 180, w: 80, act: 'mod', goal: 'cut', rate: 1, kcal: 2646, p: 200 }).k, 2646);
+});
+test('food totals and built-in foods', () => {
+  a.deepEqual(sumFood([{ k: 100, p: 10, c: 5, f: 2, qty: 1.5 }, { k: 50, p: 0, c: 1, f: 0, qty: 2 }]), { k: 250, p: 15, c: 9.5, f: 3 });
+  a.equal(new Set(FOODS.map(f => f.id)).size, FOODS.length); a(FOODS.every(f => f.serv && [f.g, f.k, f.p, f.c, f.f].every(Number.isFinite)));
+});
+test('food import is cleaned', () => { const d = cleanDay({ entries: [{ name: '<b>', k: 'x', p: -4, qty: 1e9, meal: 9, food: 'a b"' }] }).entries[0]; a.equal(d.k, 0); a.equal(d.p, 0); a.equal(d.qty, 100); a.equal(d.meal, 3); a.match(d.food, /^[\w-]+$/); });

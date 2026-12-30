@@ -4,6 +4,7 @@
    On start, anything left in the journal is replayed. When the page runs inside Claude, records
    are also mirrored to the page's private database.
    Keys: w:<id> workout · r:<id> routine · x:<id> custom exercise · m:<exId> per-exercise prefs
+         d:<yyyy-mm-dd> food log · u:<id> your foods · n:plan calorie plan
          s:settings · a:active (the workout in progress)                                        */
 'use strict';
 const Store = (() => {

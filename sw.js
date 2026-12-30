@@ -1,6 +1,6 @@
 /* Offline cache. Change V whenever any file changes so phones pick up the new version. */
-const V = 'tonnage-4';
-const FILES = ['./', 'index.html', 'style.css', 'manifest.json', 'js/exercises.js', 'js/core.js', 'js/store.js', 'js/app.js', 'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-180.png'];
+const V = 'tonnage-5';
+const FILES = ['./', 'index.html', 'style.css', 'manifest.json', 'js/exercises.js', 'js/foods.js', 'js/core.js', 'js/store.js', 'js/app.js', 'fonts/sora.woff2', 'img/barbell.jpg', 'img/rack.jpg', 'img/dumbbells.jpg', 'img/kettle.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-180.png'];
 addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())); });
 addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('tonnage-') && n !== V).map(n => caches.delete(n)))).then(() => clients.claim())); });
 addEventListener('fetch', e => {

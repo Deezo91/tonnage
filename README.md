@@ -1,10 +1,12 @@
 # Tonnage
 
-Workout log. Plain HTML, CSS and JavaScript with no build step and no accounts.
+Workout and food log. Plain HTML, CSS and JavaScript with no build step and no accounts.
 
 - `js/exercises.js` exercise library and starter routines
+- `js/foods.js` built-in foods and the calorie plan
 - `js/core.js` units, PRs, set order, calculators, CSV (no DOM; tested)
 - `js/store.js` saving (journal, IndexedDB, optional mirror inside Claude)
+- `img/` gym pictures, rendered for this app
 - `js/app.js` screens · `sw.js` offline cache (raise `V` on every release)
 
 Run: `npx serve .` · Test: `node --test tests/core.test.js`

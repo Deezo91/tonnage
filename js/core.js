@@ -219,11 +219,11 @@ function cleanSettings(s) {
 function readBackup(text) {
   let j; try { j = JSON.parse(text); } catch { throw new Error('That file isn’t valid JSON.'); }
   if (!j || j.app !== 'tonnage' || !Array.isArray(j.records)) throw new Error('This isn’t a Tonnage backup file.');
-  const by = { w: cleanWorkout, r: cleanRoutine, x: cleanExercise, a: w => ({ ...cleanWorkout(w), cur: [0, 0], rest: null }), s: cleanSettings,
+  const by = { w: cleanWorkout, r: cleanRoutine, x: cleanExercise, a: w => ({ ...cleanWorkout(w), cur: [0, 0], rest: null }), s: cleanSettings, d: cleanDay, u: cleanFood, n: cleanPlan,
     m: m => ({ rest: m.rest == null ? null : num(m.rest, 3600), step: num(m.step, 100) || null, bar: m.bar == null ? null : num(m.bar, 200) }) };
   return j.records.filter(r => r && typeof r.k === 'string' && by[r.k[0]] && r.k[1] === ':' && r.v && typeof r.v === 'object').map(r => {
     const v = by[r.k[0]](r.v), id = r.k.slice(2);
-    return { k: r.k[0] + ':' + ('wrx'.includes(r.k[0]) ? v.id : r.k[0] === 'a' ? 'active' : r.k[0] === 's' ? 'settings' : cid(id)), v, at: num(r.at, 1e14) || 1 };
+    return { k: r.k[0] + ':' + ('wrxu'.includes(r.k[0]) ? v.id : { a: 'active', s: 'settings', n: 'plan' }[r.k[0]] || cid(id)), v, at: num(r.at, 1e14) || 1 };
   });
 }
 if (typeof module !== 'undefined') module.exports = { analyse, livePRs, nextSet, prevSet, plateLoad, warmups, toCSV, fromCSV, parseCSV, e1rm, toU, fromU, tidy, LB, group, readBackup, volume, setText };
