@@ -1,0 +1,4 @@
+find.onnx, read.onnx: PP-OCRv6 small text detection and recognition models. Copyright Baidu / PaddleOCR authors,
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). ONNX files distributed by RapidOCR.
+Changed for this app: weights stored at half precision; read.onnx keeps only the output classes for printable ASCII.
+ort.mjs, ort.wasm: ONNX Runtime Web 1.31.1. Copyright Microsoft Corporation, MIT License (https://opensource.org/license/mit).

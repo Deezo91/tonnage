@@ -136,3 +136,7 @@ label.f{display:block;font-weight:600}label.f>*{margin-top:6px;font-weight:400}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}#pr i{display:none}}
 @media(max-height:620px){.dial,.dial i{height:50px}.btn.big{min-height:56px}}
 @media(max-width:350px){.set .prev small{display:none}}
+.xt{display:flex;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.xt b{font-weight:600}.xt small{font-size:13px;font-weight:400;color:var(--mut)}
+.scan{position:relative;height:220px;border-radius:14px;overflow:hidden;background:var(--s2)}.scan img{width:100%;height:100%;object-fit:cover;opacity:.75}.scan>i{position:absolute;left:0;right:0;top:0;height:3px;background:var(--ok);box-shadow:0 0 14px var(--ok);animation:scan 1.6s ease-in-out infinite alternate}@keyframes scan{to{transform:translateY(217px)}}
+.pic2 span{position:absolute;right:8px;bottom:8px;padding:5px 11px;border-radius:13px;background:#000b;color:#fff;font-size:13px}.pic2.on span{display:none}.pic2{position:relative;display:block;width:100%;height:190px;border-radius:14px;overflow:hidden;background:var(--s2);flex:none}.pic2 img{width:100%;height:100%;object-fit:cover;object-position:top}.pic2.on{height:auto}.pic2.on img{height:auto;display:block}
+input.warn{border-color:var(--warn)!important;box-shadow:0 0 0 1px var(--warn)}.warnt{color:var(--warn);font-weight:600}:root{--warn:#ffc247}:root[data-mode=light]{--warn:#8a5a00}

@@ -11,7 +11,7 @@ for (const [ev, a] of [['click', 'f'], ['input', 'n'], ['change', 'c']])
   document.addEventListener(ev, e => { const t = e.target.closest(`[data-${a}]`); if (t && !t.disabled) { const fn = H.get(t.dataset[a]); if (fn) fn(t, e); } });
 
 const I = {
-  food: '<path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 10v11M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6 3 3 3 6-1 5-3 5z"/>', book: '<path d="M6 4h12v16H6zM10 4v16"/>', stack: '<path d="m12 4 8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>', build: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13.500v7M13 17h7"/>', menu: '<path d="M4 7h16M10 12h10M4 17h16"/>', fall: '<path d="m4 7 6 6 4-4 6 7M20 11v5h-5"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>', food: '<path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 10v11M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6 3 3 3 6-1 5-3 5z"/>', book: '<path d="M6 4h12v16H6zM10 4v16"/>', stack: '<path d="m12 4 8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>', build: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13.500v7M13 17h7"/>', menu: '<path d="M4 7h16M10 12h10M4 17h16"/>', fall: '<path d="m4 7 6 6 4-4 6 7M20 11v5h-5"/>',
   home: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>', dumb: '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>', list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   hide: '<path d="M4 5h16M6 11l6 6 6-6"/>', show: '<path d="M4 19h16M6 13l6-6 6 6"/>',
   chart: '<path d="M4 19 10 12l4 4 6-9"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>', check: '<path d="m5 12.5 5 5L19 7.500"/>',
@@ -569,8 +569,14 @@ const saveDay = (d, entries) => { Store.put('d:' + dk(d), { entries }); refresh(
 const n1 = x => Math.round(x * 10) / 10, qtyTxt = q => Math.round(q * 100) / 100;
 const mealNow = () => { const h = new Date().getHours(); return h < 11 ? 0 : h < 15 ? 1 : h < 17 ? 3 : h < 22 ? 2 : 3; };
 const portion = e => e.qty === 1 ? e.serv : `${qtyTxt(e.qty)} × ${e.serv}`;
-const entryOf = (f, qty, meal) => ({ id: uid(), food: f.id || null, name: f.name, serv: f.serv, g: f.g || 0, k: f.k, p: f.p, c: f.c, f: f.f, qty, meal, at: Date.now() });
+const entryOf = (f, qty, meal) => ({ id: uid(), food: f.id || null, name: f.name, serv: f.serv, g: f.g || 0, k: f.k, p: f.p, c: f.c, f: f.f, ...extras(f), qty, meal, at: Date.now() });
 const macroLine = m => `${n1(m.p)}g protein, ${n1(m.c)}g carbs, ${n1(m.f)}g fat`;
+const extraLine = (f, q = 1) => [f.fb != null && `${n1(f.fb * q)}g fiber`, f.sg != null && `${n1(f.sg * q)}g sugar`, f.na != null && `${big(f.na * q)}mg sodium`].filter(Boolean).join(', ');
+/* fiber goal: 14 g per 1,000 calories. Sugar and sodium are only known for scanned or typed-in foods. */
+function extraRow(l, P) {
+  if (!l.length) return ''; const x = sumExtra(l), g = P ? Math.round(P.k * .014) : 0, more = ['sg', 'na'].filter(k => x[k].has);
+  return `<div class="xt"><span class="mut">Fiber</span><b>${n1(x.fb.v)}<small>${g ? ' / ' + g : ''}g</small></b></div>${more.length ? `<p class="sm mut" style="margin-top:8px">${more.map(k => k === 'sg' ? `${n1(x.sg.v)}g sugar` : `${big(x.na.v)}mg sodium`).join(', ')}${more.some(k => x[k].miss) ? ` from ${plural(Math.max(x.sg.has, x.na.has), 'food')} with a label` : ''}</p>` : ''}`;
+}
 function foodHTML() {
   const d = foodDate(), day = dayOf(d), t = sumFood(day.entries), P = plan && makePlan(plan), left = P ? P.k - t.k : 0, prev = dayOf(addDays(d, -1));
   const label = ui.food === 0 ? 'Today' : ui.food === -1 ? 'Yesterday' : ui.food === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -578,11 +584,11 @@ function foodHTML() {
   return `<div class="pad">${topBar('Food')}
   <div class="hrow" style="margin:0"><button class="icb" aria-label="Previous day" ${on(() => { ui.food--; render(); })}>${ic('back')}</button><button class="pill" ${on(() => { ui.food = 0; render(); })}>${label}</button><button class="icb" aria-label="Next day" ${on(() => { ui.food++; render(); })}>${ic('right')}</button></div>
   <section><p class="mut">${P ? left >= 0 ? 'Calories left' : 'Over target by' : 'Calories eaten'}</p><div class="huge"><b id="kleft">${big(P ? Math.abs(left) : t.k)}</b><span>${P ? 'of ' + big(P.k) : 'cals'}</span></div>
-  ${P ? `<div class="mb big"><i style="width:${clamp(t.k / P.k * 100, 0, 100)}%"></i></div>` : ''}<div class="mac">${bar('Protein', t.p, P && P.p)}${bar('Carbs', t.c, P && P.c)}${bar('Fat', t.f, P && P.f)}</div></section>
-  <div class="stackv"><button class="btn pri wide" ${on(() => addFood(mealNow()))}>${ic('plus')} Log food</button>${P ? '' : `<button class="btn wide" ${on(planPage)}>Set my daily target</button>`}</div>
+  ${P ? `<div class="mb big"><i style="width:${clamp(t.k / P.k * 100, 0, 100)}%"></i></div>` : ''}<div class="mac">${bar('Protein', t.p, P && P.p)}${bar('Carbs', t.c, P && P.c)}${bar('Fat', t.f, P && P.f)}</div>${extraRow(day.entries, P)}</section>
+  <div class="stackv"><div class="row2"><button class="btn pri" ${on(() => addFood(mealNow()))}>${ic('plus')} Log food</button><button class="btn" ${on(() => scanLabel(mealNow()))}>${ic('scan')} Scan label</button></div>${P ? '' : `<button class="btn wide" ${on(planPage)}>Set my daily target</button>`}</div>
   ${MEALS.map((m, i) => { const l = day.entries.filter(e => e.meal === i), y = prev.entries.filter(e => e.meal === i); return `<section><div class="hrow"><h2>${m}</h2>${l.length ? `<span class="mut" style="margin-left:auto">${big(sumFood(l).k)} cals</span>` : ''}<button class="icb" style="margin:-6px -10px -6px 0" aria-label="Add to ${m}" ${on(() => addFood(i))}>${ic('plus')}</button></div>${l.length ? `<div class="list">${l.map(e => `<button class="li" ${on(() => portionSheet(e, e))}><span class="grow"><b>${esc(e.name)}</b><small>${esc(portion(e))}</small></span><span class="n">${big(e.k * e.qty)}</span></button>`).join('')}</div>` : y.length ? `<button class="li" ${on(() => { const old = day.entries; saveDay(d, [...old, ...y.map(e => ({ ...e, id: uid(), at: Date.now() }))]); toast(`${m} copied`, () => saveDay(d, old)); })}><span class="grow"><b>Same as the day before</b><small>${esc(y.map(e => e.name).join(', '))}</small></span><span class="n mut">${big(sumFood(y).k)}</span></button>` : '<p class="mut">Nothing logged</p>'}</section>`; }).join('')}
   ${P ? `<section class="list"><button class="li lk" ${on(planPage)}>${ic('fall')}<span class="grow"><b>Your plan</b><small>${GOALS[plan.goal]}, ${big(P.k)} cals a day</small></span>${ic('right')}</button></section>` : ''}
-  <p class="sm mut">Built-in foods use typical values. For a packaged food, create it from the label.</p></div>`;
+  <p class="sm mut">Built-in foods use typical values. For a packaged food, scan its label.</p></div>`;
 }
 /* most recent foods first, each with the portion used last time */
 function recents() {
@@ -602,6 +608,7 @@ function addFood(meal) {
   };
   const again = () => put($('#fl'), rows);
   const L = open(() => `<div class="stackv" style="gap:14px"><input type="search" aria-label="Search foods" placeholder="Search foods" autocomplete="off" value="${esc(q)}" ${onIn(t => { q = t.value; again(); })}><div class="hs">${MEALS.map((m, i) => `<button class="chip" aria-pressed="${i === meal}" ${on(() => { meal = i; draw(L); })}>${m}</button>`).join('')}</div>
+    <button class="btn wide" ${on(() => scanLabel(meal, () => { count++; draw(L); }))}>${ic('scan')} Scan a nutrition label</button>
     <div class="row2"><button class="btn" ${on(() => quickAdd(f => log(f, 1)))}>Quick add</button><button class="btn" ${on(() => foodEditor(null, '', () => draw(L)))}>Create food</button></div>
     <div class="hs">${['', 'Protein', 'Carbs', 'Fruit', 'Vegetables', 'Dairy', 'Fats', 'Meals', 'Snacks', 'Sweets', 'Sauces', 'Drinks'].map(g => `<button class="chip" aria-pressed="${g === group}" ${on(() => { group = g; draw(L); })}>${g || 'All'}</button>`).join('')}</div><div class="list" id="fl">${rows()}</div></div>`,
     { title: 'Log food', foot: () => count ? `<button class="btn pri wide" ${on(() => close(L))}>Done, ${count} added</button>` : '' });
@@ -609,7 +616,7 @@ function addFood(meal) {
 /* change how much; entry = the logged item being edited, or null when adding */
 function portionSheet(f, entry, add) {
   const d = foodDate(); let qty = f.qty || 1, meal = f.meal, grams = false; const mine = f.food || f.id, own = myFoods.find(x => x.id === mine && !x.archived);
-  const out = () => { const m = sumFood([{ ...f, qty }]); return `<div class="huge"><b>${big(m.k)}</b><span>cals</span></div><p class="mut">${macroLine(m)}</p>`; };
+  const out = () => { const m = sumFood([{ ...f, qty }]); return `<div class="huge"><b>${big(m.k)}</b><span>cals</span></div><p class="mut">${macroLine(m)}${extraLine(f, qty) ? '<br>' + extraLine(f, qty) : ''}</p>`; };
   put($('#toast'), () => '');
   const L = sheet(f.name, () => `<div id="po">${out()}</div><div class="dialw"><span>${grams ? 'Grams' : 'Serv.'}</span><div class="dial"></div></div><p class="sm mut">1 serving is ${esc(f.serv)}${f.g ? ` (${big(f.g)} g)` : ''}</p>
     ${f.g ? `<div class="seg"><button aria-pressed="${!grams}" ${on(() => { grams = false; draw(L); })}>Servings</button><button aria-pressed="${grams}" ${on(() => { grams = true; draw(L); })}>Grams</button></div>` : ''}
@@ -621,11 +628,81 @@ function portionSheet(f, entry, add) {
 const numF = (id, label, v) => `<label class="f">${label}<input type="text" inputmode="decimal" autocomplete="off" id="${id}" value="${v ?? ''}"></label>`;
 const readN = id => { const v = parseFloat($('#' + id).value.replace(',', '.')); return Number.isFinite(v) && v >= 0 ? v : 0; };
 const macroInputs = f => `${numF('fk', 'Calories', f.k)}<div class="row3">${numF('fp', 'Protein g', f.p)}${numF('fc', 'Carbs g', f.c)}${numF('ff', 'Fat g', f.f)}</div>`;
+const extraInputs = f => `<div class="row3">${numF('fb', 'Fiber g', f.fb)}${numF('sg', 'Sugar g', f.sg)}${numF('na', 'Sodium mg', f.na)}</div>`;
+const readExtras = () => Object.fromEntries(['fb', 'sg', 'na'].map(k => [k, $('#' + k).value.trim() ? readN(k) : null]));
 const readMacros = () => { const p = readN('fp'), c = readN('fc'), f = readN('ff'); return { k: $('#fk').value.trim() ? readN('fk') : Math.round(p * 4 + c * 4 + f * 9), p, c, f }; };
 const quickAdd = fn => { const L = sheet('Quick add', () => `<label class="f">Name (optional)<input type="text" id="fn" maxlength="80" autocomplete="off"></label>${macroInputs({})}<p class="sm mut">Leave calories blank to work them out from the macros.</p><button class="btn pri wide" ${on(() => { const m = readMacros(); if (!m.k) return toast('Enter calories or macros'); const name = $('#fn').value.trim() || 'Quick add'; close(L); fn(cleanFood({ id: uid(), name, serv: '1 serving', ...m })); })}>Add</button>`); };
 function foodEditor(f0, name, fn) {
   const f = f0 || { id: 'u-' + uid(), name, serv: '1 serving' };
-  const L = sheet(f0 ? 'Edit food' : 'Create food', () => `<label class="f">Name<input type="text" id="fn" maxlength="120" autocomplete="off" value="${esc(f.name)}"></label><div class="row2"><label class="f">Serving<input type="text" id="fs" maxlength="60" autocomplete="off" value="${esc(f.serv)}"></label>${numF('fg', 'Grams (optional)', f.g || '')}</div>${macroInputs(f)}<button class="btn pri wide" ${on(() => { const n = $('#fn').value.trim(), m = readMacros(); if (!n) return toast('Give it a name first'); if (!m.k && !$('#fk').value.trim()) return toast('Enter calories or macros'); const v = cleanFood({ ...f, name: n, serv: $('#fs').value.trim() || '1 serving', g: readN('fg'), ...m }); Store.put('u:' + v.id, v); load(); close(L); toast('Food saved'); fn(v); })}>Save food</button>${f0 ? `<button class="btn wide" ${on(() => { close(L); Store.put('u:' + f.id, { ...f, archived: true }); load(); refresh(); toast('Food deleted', () => { Store.put('u:' + f.id, { ...f, archived: false }); load(); refresh(); }); })}>Delete food</button>` : ''}`);
+  const L = sheet(f0 ? 'Edit food' : 'Create food', () => `<label class="f">Name<input type="text" id="fn" maxlength="120" autocomplete="off" value="${esc(f.name)}"></label><div class="row2"><label class="f">Serving<input type="text" id="fs" maxlength="60" autocomplete="off" value="${esc(f.serv)}"></label>${numF('fg', 'Grams (optional)', f.g || '')}</div>${macroInputs(f)}${extraInputs(f)}<button class="btn pri wide" ${on(() => { const n = $('#fn').value.trim(), m = readMacros(); if (!n) return toast('Give it a name first'); if (!m.k && !$('#fk').value.trim()) return toast('Enter calories or macros'); const v = cleanFood({ ...f, name: n, serv: $('#fs').value.trim() || '1 serving', g: readN('fg'), ...m, ...readExtras() }); Store.put('u:' + v.id, v); load(); close(L); toast('Food saved'); fn(v); })}>Save food</button>${f0 ? `<button class="btn wide" ${on(() => { close(L); Store.put('u:' + f.id, { ...f, archived: true }); load(); refresh(); toast('Food deleted', () => { Store.put('u:' + f.id, { ...f, archived: false }); load(); refresh(); }); })}>Delete food</button>` : ''}`);
+}
+
+/* ---------- scan a nutrition label ---------- */
+let reader = null, readerT, scanTo = null;
+function readerOn() { clearTimeout(readerT); if (!reader) { reader = new Worker('ocr/worker.js', { type: 'module' }); reader.postMessage({ id: 0 }); } return reader; }
+function readerOff() { clearTimeout(readerT); if (reader) reader.terminate(); reader = null; }
+function scanLabel(meal, done) {
+  scanTo = { meal, done, d: foodDate() };
+  try { readerOn(); readerT = setTimeout(readerOff, 18e4); } catch {} /* warm up while the photo is taken */
+  $('#cam').click();
+}
+for (const q of ['#cam', '#pic']) $(q).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f && scanTo) readPhoto(f, scanTo); };
+async function photoPixels(file) {
+  const url = URL.createObjectURL(file), i = new Image(); await new Promise((res, rej) => { i.onload = res; i.onerror = () => rej(new Error('photo')); i.src = url; }).catch(e => { URL.revokeObjectURL(url); throw e; });
+  const k = Math.min(1, 2400 / Math.max(i.naturalWidth, i.naturalHeight)), w = Math.max(1, Math.round(i.naturalWidth * k)), h = Math.max(1, Math.round(i.naturalHeight * k)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(i, 0, 0, w, h); const px = x.getImageData(0, 0, w, h).data; c.width = c.height = 0; return { url, w, h, px };
+}
+/* just the label, right way up, so it's easy to compare */
+async function labelShot(P, m) {
+  if (!m.area) return P.url; const i = new Image(); i.src = P.url; await i.decode(); const a = m.area, side = m.turn % 2, W = side ? P.h : P.w, H = side ? P.w : P.h, k = Math.min(1, 1100 / a.w), c = document.createElement('canvas'); c.width = a.w * k; c.height = a.h * k;
+  const x = c.getContext('2d'); x.scale(k, k); x.translate(W / 2 - a.x, H / 2 - a.y); x.rotate(m.turn * Math.PI / 2); x.drawImage(i, -P.w / 2, -P.h / 2, P.w, P.h);
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); return b ? URL.createObjectURL(b) : P.url;
+}
+async function readPhoto(file, to) {
+  let P = null, over = false, slow = 0; const id = uid(); put($('#toast'), () => '');
+  const L = sheet('Reading the label', () => `<div class="scan">${P ? `<img src="${P.url}" alt="Your photo">` : ''}<i></i></div><div class="mb big"><i id="sp" style="width:4%"></i></div><p class="mut" id="sm" role="status">This takes a few seconds.</p><button class="btn wide" ${on(() => close(L))}>Cancel</button>`,
+    { onClose: () => { clearTimeout(slow); if (!over) { over = true; readerOff(); if (P) URL.revokeObjectURL(P.url); } } });
+  const end = fn => { if (over) return; over = true; close(L); fn(); };
+  const fail = (t, m) => end(() => { if (P) URL.revokeObjectURL(P.url); scanFailed(t, m, to); });
+  try { P = await photoPixels(file); } catch { return fail('Couldn’t open that photo', 'Try taking it again.'); }
+  if (over) return URL.revokeObjectURL(P.url); draw(L);
+  slow = setTimeout(() => { const m = $('#sm'); if (m) m.textContent = 'Still going. The first scan also downloads the label reader (about 26 MB), then it works offline.'; }, 6000);
+  let w; try { w = readerOn(); } catch { return fail('The label reader can’t run here', 'Use the app from your home screen, or type the label in.'); }
+  const gone = () => { readerOff(); fail('Couldn’t load the label reader', navigator.onLine === false ? 'The first scan needs internet. After that it works offline.' : 'Check your connection and try again.'); };
+  w.onerror = gone;
+  w.onmessage = async e => {
+    const m = e.data; if (m.id === 0 && m.error) return gone(); if (m.id !== id) return;
+    if (m.step) { const b = $('#sp'); if (b) b.style.width = 4 + m.step * 94 + '%'; return; }
+    if (m.error) return gone();
+    clearTimeout(readerT); readerT = setTimeout(readerOff, 6e4);
+    const r = solveLabel(m.passes.map(l => readLabelText(l.join('\n'))));
+    if (r.found < 2) return fail('Couldn’t read that label', 'Fill the screen with the Nutrition Facts box, hold steady, and avoid glare.');
+    if (over) return; const shot = await labelShot(P, m).catch(() => P.url); if (shot !== P.url) URL.revokeObjectURL(P.url); P.url = shot; end(() => checkLabel(r, shot, to));
+  };
+  w.postMessage({ id, w: P.w, h: P.h, px: P.px }, [P.px.buffer]);
+}
+const scanFailed = (t, m, to) => { const L = sheet(t, () => `<p>${m}</p><div class="stackv"><button class="btn pri wide" ${on(() => { close(L); scanLabel(to.meal, to.done); })}>Take another photo</button><button class="btn wide" ${on(() => { close(L); scanTo = to; $('#pic').click(); })}>Choose from my photos</button><button class="btn wide" ${on(() => { close(L); foodEditor(null, '', refresh); })}>Type it in</button></div>`); };
+/* what was read, next to the photo; anything unsure is marked */
+function checkLabel(r, url, to) {
+  let qty = 1, bigPic = false; const names = { k: 'calories', p: 'protein', c: 'carbs', f: 'fat', fb: 'fiber', sg: 'sugar', na: 'sodium' }, main = ['k', 'p', 'c', 'f'], blank = main.filter(k => r[k] == null), unsure = main.filter(k => r[k] != null && !r.sure[k]);
+  const save = add => {
+    const m = readMacros(); if (!m.k && !$('#fk').value.trim()) return toast('Enter the calories');
+    const v = cleanFood({ id: 'u-' + uid(), name: $('#fn').value.trim() || 'Scanned food', serv: $('#fs').value.trim() || '1 serving', g: readN('fg'), ...m, ...readExtras() }); if (add && !(qty > 0)) return toast('Set an amount above zero');
+    Store.put('u:' + v.id, v); load(); close(L); if (!add) { refresh(); return toast('Food saved'); }
+    const e = entryOf(v, qty, to.meal); saveDay(to.d, [...dayOf(to.d).entries, e]); if (to.done) to.done(); toast(`${v.name} added to ${MEALS[to.meal].toLowerCase()}`, () => saveDay(to.d, dayOf(to.d).entries.filter(x => x.id !== e.id)));
+  };
+  const L = sheet('Check the label', () => `<button class="pic2" aria-label="Make the photo bigger or smaller" ${on(t => { bigPic = !bigPic; L.el.querySelector('.pic2').classList.toggle('on', bigPic); })}><img src="${url}" alt="Photo of the label"><span>Tap to see it all</span></button>
+    <p class="${blank.length || unsure.length ? 'warnt' : 'ok'}" style="margin:0">${blank.length ? `Couldn’t read the ${blank.map(k => names[k]).join(', ')}. Fill in what’s marked.` : unsure.length ? 'These don’t quite add up. Check what’s marked.' : 'The numbers add up. Give them a quick look.'}</p>
+    <label class="f">Name<input type="text" id="fn" maxlength="120" autocomplete="off" placeholder="What is it?"></label>
+    ${macroInputs(r)}${extraInputs(r)}
+    <div class="row2"><label class="f">Serving<input type="text" id="fs" maxlength="60" autocomplete="off" value="${esc(r.serv || '1 serving')}"></label>${numF('fg', 'Grams (optional)', r.g || '')}</div>
+    <div class="dialw"><span>Serv.<br>eaten</span><div class="dial"></div></div>
+    <button class="btn pri wide big" ${on(() => save(true))}>Add to ${MEALS[to.meal].toLowerCase()}</button>
+    <div class="row2"><button class="btn" ${on(() => save(false))}>Save only</button><button class="btn" ${on(() => { close(L); scanLabel(to.meal, to.done); })}>Retake</button></div>`,
+    { onClose: () => URL.revokeObjectURL(url), after: el => {
+      [['fk', 'k'], ['fp', 'p'], ['fc', 'c'], ['ff', 'f'], ['fb', 'fb'], ['sg', 'sg'], ['na', 'na']].forEach(([i, k]) => { const x = $('#' + i), bad = main.includes(k) ? !r.sure[k] : r[k] != null && !r.sure[k] && !r.fits; x.classList.toggle('warn', bad); x.addEventListener('input', () => x.classList.remove('warn')); });
+      const d = el.querySelector('.dial'), show = () => dial(d, { get: () => qtyTxt(qty), step: .25, max: 30, label: 'Servings eaten', change: v => { qty = v; }, type: () => keypad('Servings', { dec: true, val: qtyTxt(qty), fn: v => { qty = clamp(v, 0, 30); show(); } }) }); show();
+    } });
 }
 
 /* ---------- calorie plan ---------- */
