@@ -1,0 +1,40 @@
+// node --test tests/coach.test.js
+const test = require('node:test'), a = require('node:assert');
+Object.assign(globalThis, require('../js/exercises.js'), require('../js/foods.js')); Object.assign(globalThis, require('../js/core.js')); Object.assign(globalThis, require('../js/program.js'));
+Object.assign(globalThis, require('../js/coach.js'));
+const exOf = id => LIBRARY.find(e => e.id === id), lb = x => x / LB, D = 864e5, T0 = new Date(2026, 9, 5).getTime(), B = 'barbell-bench-press', S = 'barbell-back-squat', C = 'cable-crunch';
+let n = 0; /* day, then { exercise: [[lb, reps, rpe], …] }, seconds between sets */
+const W = (day, ex, gap = 180, o = {}) => { const t = T0 + day * D + 36e6; let at = t; return cleanWorkout({ id: 'w' + ++n, name: 'W', start: t, end: t + 36e5, ...o, ex: Object.entries(ex).map(([id, l]) => ({ exId: id, ...(o.x || {}), sets: l.map(([w, r, rpe]) => ({ w: lb(w), r, rpe: rpe || null, done: true, at: at += gap * 1000 })) })) }); };
+const ctx = ws => ({ workouts: ws, exOf, u: 'lb', effort: 'rpe' }), x3 = (w, r, e) => [[w, r, e], [w, r, e], [w, r, e]], state = l => liftState(exOf(B), histOf(B, l.map((s, i) => W(i * 3, { [B]: s })))).s;
+const wk = (ws, k, o = {}) => weekReview({ ...ctx(ws), from: T0 + k * 7 * D, to: T0 + (k + 1) * 7 * D, weeks: [1, 2, 3, 4].map(i => T0 + (k - i) * 7 * D), done: true, plan: null, food: null, ...o }), find = (r, re) => r.tips.find(t => re.test(t.t));
+test('stalls: found after 3 sessions, never while weight or reps climb', () => {
+  a.equal(state([x3(185, 8), x3(185, 8)]), 'hold'); a.equal(state([x3(185, 8), x3(185, 8), x3(185, 8)]), 'hold'); a.equal(state([x3(185, 8), x3(185, 8), x3(185, 8), x3(185, 8)]), 'stall');
+  a.equal(state([x3(100, 10), x3(105, 6), x3(105, 7), x3(105, 8)]), 'up', 'reps drop after adding weight'); a.equal(state([x3(100, 10), x3(105, 6)]), 'up');
+  a.equal(state([x3(185, 8), x3(185, 8), x3(185, 8), [[185, 8], [185, 8], [185, 9]]]), 'up'); a.equal(state([x3(185, 8), [[185, 9], [185, 7], [185, 7]], x3(185, 8), [[185, 9], [185, 6], [185, 6]], x3(185, 7)]), 'stall', 'see-saw');
+  a.equal(state([x3(200, 5), x3(200, 5), x3(180, 5), x3(185, 5), x3(190, 5)]), 'hold', 'building back after a deload'); a.equal(state([x3(185, 8), x3(185, 5)]), 'down');
+});
+test('less help on assisted moves is progress', () => { const e = exOf('assisted-pull-up'), h = [[60, 8], [50, 8]].map(([w, r], i) => W(i, { 'assisted-pull-up': x3(w, r) })); a.equal(liftState(e, histOf(e.id, h)).s, 'up'); });
+test('light weeks and intervals are not compared', () => { const l = [W(0, { [B]: x3(185, 8) }), W(3, { [B]: x3(150, 5) }, 180, { x: { sch: { k: 'dbl', n: 3, r: 5, hi: 8, dl: true } } }), W(5, { [B]: x3(50, 0) }, 60, { iv: { kind: 'circuit', ex: [] } })]; a.equal(histOf(B, l).length, 1); a.ok(workoutReview(l[2], ctx(l)).off); });
+test('waits for enough workouts, then reviews each one', () => {
+  const l = [W(0, { [B]: x3(185, 8), [S]: x3(225, 5) }), W(2, { [B]: x3(185, 9) }), W(4, { [B]: x3(185, 10) }), W(7, { [B]: x3(190, 8), [S]: x3(225, 5) })];
+  a.equal(workoutReview(l[1], ctx(l)).need, 2); const r = workoutReview(l[3], ctx(l)); a.match(r.head, /1 of 2 lifts went up/); a.match(r.tips.find(t => t.k === 'good').b, /190 × 8.*185 × 10/); a.equal(r.next.find(q => q.ex === S).txt, '230 × 5');
+  a.equal(workoutReview(l[1], ctx(l)).need, 2, 'an old workout only knows what came before it');
+});
+test('critiques: fading, short rest, too easy, all-out', () => {
+  const pre = [0, 2, 4].map(d => W(d, { [B]: x3(185, 10), [S]: x3(275, 5) })), go = (ex, gap) => { const w = W(6, ex, gap); return workoutReview(w, ctx([...pre, w])).tips.map(t => t.t + ' ' + t.b).join('|'); };
+  a.match(go({ [B]: [[185, 12], [185, 8], [185, 6]] }, 95), /faded fast 12 reps on the first set, 6 on the last\. You rested about 1:00/); a.match(go({ [S]: x3(280, 5) }, 80), /Rest longer/); a.doesNotMatch(go({ [S]: x3(280, 5) }, 240), /Rest longer/); a.doesNotMatch(go({ [S]: x3(280, 5) }, 2), /Rest longer/, 'sets typed in afterwards');
+  a.match(go({ [B]: x3(185, 10, 6) }), /reps left/); a.match(go({ [S]: x3(275, 5, 10) }), /limit/); const up = [8, 9, 10].map((r, i) => W(i * 2, { [B]: x3(185, r) })), dn = W(6, { [B]: x3(185, 6) }), ez = W(6, { [B]: x3(185, 10, 6) }); a.match(workoutReview(dn, ctx([...up, dn])).tips[0].t, /was down today/); a.match(workoutReview(ez, ctx([...up, ez])).tips[0].t, /too easy/);
+});
+test('missed percentages point at the best lift, not a stall', () => { const pre = [0, 2, 4, 6].map(d => W(d, { [S]: x3(275, 5) })), w = W(8, { [S]: [[290, 5], [290, 3], [290, 2]] }, 240, { pg: { id: 'p', w: 1, d: 0 }, x: { sch: { k: 'pct', n: 3, r: 5, hi: 5 } } }), r = workoutReview(w, ctx([...pre, w])); a.match(r.tips[0].t, /too heavy/); a.equal(r.next.length, 0); });
+test('next goals: finish the reps, then add weight', () => { const g = (s, id = B, o = {}) => { const e = exOf(id), q = nextGoal(e, histOf(id, [W(0, { [id]: s }, 180, o)])[0], 'lb'); return setText(e, q.s, 'lb'); }; a.equal(g([[185, 8], [185, 7], [185, 6]]), '185 × 7'); a.equal(g(x3(185, 8)), '190 × 6'); a.equal(g(x3(185, 8, 10)), '185 × 8'); a.equal(g(x3(20, 12), 'dumbbell-lateral-raise'), '22.5 × 10'); a.equal(g(x3(0, 12), 'push-up'), 'BW × 13'); });
+test('weekly review: attendance, wins, stalls, low muscles', () => {
+  const ws = [0, 1, 2, 3].flatMap(k => [0, 3].map(d => W(k * 7 + d, { [B]: x3(185, 8), [S]: x3(225 + k * 10, 5) }))), r = wk(ws, 3); a.equal(r.n, 2); a.ok(find(r, /2 of 2 workouts/)); a.match(find(r, /went up/).b, /Back Squat: 255 × 5, was 245 × 5/); const s = find(r, /Bench Press is stuck/); a.match(s.b, /7 sessions/); a.ok(find(r, /Not much/)); a.ok(find(r, /Not much/).low); a.ok(r.todo.length <= 3 && r.todo.length);
+  a.match(wk(ws, 0).head, /first week/); a.ok(!find(wk(ws, 0), /Not much/), 'one week is too little to judge'); a.match(find(wk(ws, 3, { plan: { per: 4, light: false, sets: { hams: 12, lats: 12, upback: 12, sdelt: 12, biceps: 12 } } }), /2 of 4/).b, /3 weeks in a row/); a.match(find(wk(ws, 3, { plan: { per: 2, light: false, sets: { chest: 12, quads: 12, triceps: 12, hams: 12, lats: 12, upback: 12, sdelt: 12, biceps: 12 } } }), /Not much/).b, /plan covers it/); a.match(find(wk(ws, 3, { plan: { per: 2, light: false, sets: { chest: 12, quads: 12, triceps: 12, lats: 12, upback: 12, hams: 12, biceps: 12 } } }), /Not much/).t, /side delt work/); a.doesNotMatch(find(wk(ws, 3, { plan: { per: 4, since: T0 + 15 * D, light: false, sets: {} } }), /2 of 4/).b, /in a row/);
+  a.ok(!find(wk(ws, 3, { plan: { per: 2, light: true, sets: {} } }), /Not much/)); a.match(wk(ws, 4).head, /No workouts/); a.ok(!find(wk(ws, 3, { done: false, plan: { per: 4, light: false, sets: {} } }), /of 4/), 'no scolding mid-week');
+});
+test('weekly review: protein, effort and big jumps', () => { const ws = [0, 1, 2].flatMap(k => [0, 3].map(d => W(k * 7 + d, { [B]: Array(k === 2 ? 15 : 6).fill([185, 8, k === 2 ? 10 : 8]) }))), r = wk(ws, 2, { food: { days: 4, p: 100, goalP: 170 } }); a.match(find(r, /Protein is low/).todo, /70 g/); a.ok(find(r, /all-out/)); a.ok(find(r, /Big jump/)); a.ok(!find(wk(ws, 2, { food: { days: 2, p: 100, goalP: 170 } }), /Protein/)); });
+test('trends and messy data never break it', () => {
+  const ws = [0, 7, 14, 21].map((d, i) => W(d, { [B]: x3(185 + 5 * i, 8), [C]: x3(50, 12) })), t = trends(ws, exOf, T0 + 22 * D); a.deepEqual([t[0].id, t[0].s, t[0].pct], [B, 'up', 8]); a.equal(t[1].s, 'stall');
+  let seed = 7; const R = k => (seed = seed * 16807 % 2147483647) % k, all = []; for (let i = 0; i < 160; i++) { const ex = {}; for (let j = 0; j < 1 + R(5); j++) ex[LIBRARY[R(LIBRARY.length)].id] = Array.from({ length: 1 + R(5) }, () => [R(4) ? R(300) : 0, R(15), R(3) ? null : 6 + R(5)]); const w = W(i * .9, ex, R(300)); w.ex.forEach(x => x.sets.forEach(s => { s.t = R(90); s.d = R(3000); if (!R(6)) s.type = 'warm'; })); all.push(w); }
+  const seen = JSON.stringify([all.map(w => workoutReview(w, ctx(all))), Array.from({ length: 22 }, (_, k) => wk(all, k)), trends(all, exOf, T0 + 144 * D)]); a.doesNotMatch(seen, /NaN|undefined|Infinity/);
+});

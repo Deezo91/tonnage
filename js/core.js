@@ -8,7 +8,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const DEFAULTS = {
   unit: 'lb', mode: 'dark', effort: 'rpe', sound: true, vibrate: true, awake: true, notify: false,
   dials: true, autoRest: true, restMain: 150, restIso: 90, restWarm: 60, stepLb: 5, stepKg: 2.5,
-  bar: 45 / LB, platesLb: [45, 35, 25, 10, 5, 2.5], platesKg: [25, 20, 15, 10, 5, 2.5, 1.25], hint: 0
+  bar: 45 / LB, platesLb: [45, 35, 25, 10, 5, 2.5], platesKg: [25, 20, 15, 10, 5, 2.5, 1.25], hint: 0, coachAt: 0
 };
 const PLATES = { lb: [55, 45, 35, 25, 10, 5, 2.5, 1.25], kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5] };
 
