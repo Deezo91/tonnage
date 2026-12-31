@@ -6,6 +6,8 @@ Workout and food log. Plain HTML, CSS and JavaScript with no build step and no a
 - `js/foods.js` built-in foods and the calorie plan
 - `js/label.js` turns the text of a nutrition label into numbers · `ocr/` reads the text from a photo, on the device
 - `js/core.js` units, PRs, set order, calculators, CSV (no DOM; tested)
+- `js/more.js` 693 extra exercises, from the public-domain [Free Exercise DB](https://github.com/yuhonas/free-exercise-db)
+- `js/guide.js` recognises exercises by name; rep ranges and next steps for new ones (no DOM; tested)
 - `js/program.js` training plans: styles, exercise choice, weekly weights, interval timers (no DOM; tested)
 - `js/coach.js` workout and weekly reviews, stall detection, next targets (no DOM; tested)
 - `js/store.js` saving (journal, IndexedDB, optional mirror inside Claude)

@@ -38,7 +38,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function load() {
   set = cleanSettings(Store.get('s:settings') || {});
-  custom = Store.list('x:'); exMap = new Map([...LIBRARY, ...custom].map(e => [e.id, e]));
+  custom = Store.list('x:'); exMap = new Map([...MORE, ...LIBRARY, ...custom].map(e => [e.id, e]));
   myFoods = Store.list('u:'); plan = Store.get('n:plan') || null; progs = Store.list('p:'); prog = progs.filter(p => p.on).sort((a, b) => b.at - a.at)[0] || null;
   workouts = Store.list('w:').sort((a, b) => a.start - b.start);
   routines = Store.list('r:').sort((a, b) => a.at - b.at);
@@ -192,7 +192,7 @@ function mkEx(exId, o = {}) {
     Object.assign(s, p ? nums(p) : { w: defW(e), r: T === 't' || T === 'dt' ? 0 : tgt || 10, t: T === 't' ? tgt || 45 : T === 'dt' ? 1200 : 0, d: 0 });
   });
   /* the coach's target, shown above the sets; the numbers stay at last time's until you change them */
-  const h = histOf(exId, workouts), g = h.length >= 2 ? nextGoal(e, h[h.length - 1], u()) : null;
+  const h = histOf(exId, workouts), g = h.length >= 2 ? nextGoal(e, h[h.length - 1], u()) : h.length && !h[0].x.sch && !h[0].x.target ? guideGoal(e, h[0], guideOf(e), u()) : null;
   return { id: uid(), exId, ...(g ? { why: `Aim for ${setText(e, g.s, u())}. ${g.why}` } : {}), ss: !!o.ss, skip: false, note: '', rest: o.rest ?? null, target: tgt, sets };
 }
 function begin(name, exs, routineId, more) {
@@ -339,7 +339,37 @@ function bindLogger() {
 
 /* ---------- mid-workout changes ---------- */
 const snap = msg => { const old = JSON.stringify(active); return () => toast(msg, () => { if (active && active.id === JSON.parse(old).id) { active = JSON.parse(old); commit(); } }); };
-const addEx = () => picker('Add exercises', ids => { const at = active.ex.length; ids.forEach(id => active.ex.push(mkEx(id))); if (!active.cur || !active.ex.slice(0, at).some(x => firstOpen(x) >= 0)) active.cur = [at, 0]; commit(); setTimeout(() => { const b = $('.sets'); if (b && active.cur && active.cur[0] >= at) seeCur(); }, 30); });
+/* an exercise added during a workout: brings its rep range, and stays in this workout for next time */
+const focusNow = () => prog && prog.ans.focus !== 'auto' ? prog.ans.focus : null, guideOf = e => guideFor(e, focusNow());
+function mkNew(id) {
+  const e = exOf(id), g = guideOf(e), seen = histOf(id, workouts).length, x = mkEx(id, seen ? {} : { sets: g.sets });
+  x.add = true;
+  if (!seen) { x.goal = `${g.sets} × ${span(e, g)}`; x.why = `${g.why}${e.track === 'wr' ? ` Start with a weight you could lift about ${g.hi + 2} times.` : ''}`; if (!['t', 'dt'].includes(e.track)) x.sets.forEach(s => { s.r = g.lo; }); else x.sets.forEach(s => { s.t = g.lo; }); }
+  return x;
+}
+/* after saving, exercises that were added and done join the plan day or routine the workout came from */
+let kept = null;
+function keepAdded(w, ids) {
+  kept = null; ids = ids.filter(id => w.ex.some(x => x.exId === id && x.sets.some(s => !isWarm(s)))); if (!ids.length) return;
+  const n = id => clamp(w.ex.find(x => x.exId === id).sets.filter(s => !isWarm(s)).length, 2, 6), p = w.pg && progs.find(p => p.id === w.pg.id), r = !p && w.routineId && routines.find(r => r.id === w.routineId);
+  if (p) { const c = JSON.parse(JSON.stringify(p)), i = tplIx(c, w.pg.w, w.pg.d), d = c.days[i]; if (!d || !d.ex) return; ids = ids.filter(id => !d.ex.some(s => s.exId === id)); if (!ids.length) return; ids.forEach(id => { const g = guideOf(exOf(id)); d.ex.push({ ...defSlot(id, c), sets: exOf(id).track === 'dt' ? 1 : n(id), lo: g.lo, hi: g.hi, rest: g.rest }); }); Store.put('p:' + c.id, c); kept = { wid: w.id, ids, plan: c.id, i, name: d.name }; }
+  else if (r) { const c = JSON.parse(JSON.stringify(r)); ids = ids.filter(id => !c.ex.some(s => s.exId === id)); if (!ids.length) return; ids.forEach(id => { const g = guideOf(exOf(id)); c.ex.push({ exId: id, sets: exOf(id).track === 'dt' ? 1 : n(id), reps: g.hi, rest: null, ss: false }); }); Store.put('r:' + c.id, c); kept = { wid: w.id, ids, routine: c.id, name: c.name }; }
+}
+function unkeep(id) {
+  const k = kept, key = k.plan ? 'p:' + k.plan : 'r:' + k.routine, c = JSON.parse(JSON.stringify(Store.get(key) || null)); if (!c) return;
+  const l = k.plan ? c.days[k.i].ex : c.ex, at = l.findIndex(s => s.exId === id); if (at >= 0) l.splice(at, 1);
+  Store.put(key, c); k.ids = k.ids.filter(q => q !== id); load(); refresh(); toast(`Won’t be in ${k.name} next time`);
+}
+/* the next time this plan day comes around */
+function nextInPlan(p, i, id) { const S = place(p, workouts); for (let w = 0; w < p.weeks; w++) for (let d = 0; d < p.per; d++) if (!S.state(w, d) && tplIx(p, w, d) === i && !isLight(p, w)) return planAt(p, w, d, pctx()).ex.find(x => x.exId === id); return null; }
+/* first time with an exercise: what it suits, and what to do next time */
+function newHTML(w) {
+  const k = kept && kept.wid === w.id ? kept : null, upto = workouts.filter(q => q.start <= w.start), ids = w.iv ? [] : [...new Set(w.ex.filter(x => !x.sch && !x.target && x.sets.some(s => !isWarm(s))).map(x => x.exId))].filter(id => exMap.has(id) && histOf(id, upto).length === 1), show = [...new Set([...(k ? k.ids : []), ...ids])].slice(0, 8); if (!show.length) return '';
+  return `<section class="coach"><h2>${ids.length ? 'New exercises' : 'Added for next time'}</h2><div class="list">${show.map(id => { const e = exOf(id), g = guideOf(e), here = k && k.ids.includes(id), h = histOf(id, upto), q = h[h.length - 1], px = here && k.plan ? nextInPlan(progs.find(p => p.id === k.plan), k.i, id) : null, G = q ? h.length > 1 ? nextGoal(e, q, u()) : guideGoal(e, q, g, u()) : null;
+    const next = px ? `${px.goal}${setsLine(px) ? ' at ' + setsLine(px) : ''}. ${px.why}` : G ? `${setText(e, G.s, u())}. ${G.why}` : '';
+    return `<div class="li nw"><button class="grow" ${on(() => exPage(id))}><b>${esc(e.name)}</b><small>Works best for ${g.sets === 1 ? '' : g.sets + ' sets of '}${span(e, g)}${['t', 'dt'].includes(e.track) ? '' : ' reps'}. ${esc(g.why)}</small>${next ? `<small class="why">Next time: ${esc(next.replace(/\.? *$/, ''))}.</small>` : ''}${here ? `<small>Stays in ${esc(k.name)} from now on.</small>` : ''}</button>${here ? `<button class="txt" aria-label="Don’t keep ${esc(e.name)}" ${on(() => unkeep(id))}>Don’t keep</button>` : ''}</div>`; }).join('')}</div></section>`;
+}
+const addEx = () => picker('Add exercises', ids => { const at = active.ex.length; ids.forEach(id => active.ex.push(mkNew(id))); if (!active.cur || !active.ex.slice(0, at).some(x => firstOpen(x) >= 0)) active.cur = [at, 0]; commit(); setTimeout(() => { const b = $('.sets'); if (b && active.cur && active.cur[0] >= at) seeCur(); }, 30); });
 function moveEx(i, d) { const E = active.ex, k = i + d; if (k < 0 || k >= E.length) return; const c = active.cur && E[active.cur[0]]; [E[i], E[k]] = [E[k], E[i]]; [E[i].ss, E[k].ss] = [E[k].ss, E[i].ss]; if (c) active.cur[0] = E.indexOf(c); saveActive(); }
 function reorder() { sheet('Reorder', () => `<div>${active.ex.map((x, i) => `<div class="li"><b class="grow">${esc(exOf(x.exId).name)}</b><button class="icb" aria-label="Move up" ${i ? '' : 'disabled style="opacity:.25"'} ${on(() => { moveEx(i, -1); refresh(); })}>${ic('up')}</button><button class="icb" aria-label="Move down" ${i < active.ex.length - 1 ? '' : 'disabled style="opacity:.25"'} ${on(() => { moveEx(i, 1); refresh(); })}>${ic('down')}</button></div>`).join('')}</div>`); }
 function swap(i) {
@@ -403,9 +433,10 @@ function finishSheet() {
     : `<p>No sets logged yet, so there’s nothing to save.</p><div class="row2"><button class="btn" ${on(() => { close(L); drop(); })}>Discard</button><button class="btn pri" ${on(() => close(L))}>Keep going</button></div>`);
 }
 function finish() {
+  const added = active.ex.filter(x => x.add && !x.skip).map(x => x.exId);
   const lastAt = Math.max(...active.ex.flatMap(x => x.sets.map(s => s.at || 0))), now = Date.now();
   const w = cleanWorkout({ ...active, end: now - lastAt > 12e5 ? lastAt : now, ex: active.ex.map(x => ({ ...x, skip: false, sets: x.sets.filter(s => s.done) })).filter(x => x.sets.length) });
-  active = null; Store.batch([['w:' + w.id, w], ['a:active', null]]); sleep(); load(); go('home'); workoutPage(w.id, true);
+  active = null; Store.batch([['w:' + w.id, w], ['a:active', null]]); sleep(); load(); keepAdded(w, [...new Set(added)]); load(); go('home'); workoutPage(w.id, true);
 }
 
 /* ---------- workout detail ---------- */
@@ -416,7 +447,7 @@ function workoutPage(id, fresh) {
   open(() => { const w = W(); if (!w) return ''; const prs = A.prs.filter(p => p.wid === id);
     return `<div class="gap">${fresh ? '<h1>Workout saved</h1>' : ''}<div><p class="mut">${new Date(w.start).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, ${new Date(w.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>${w.note ? `<p style="overflow-wrap:anywhere">${esc(w.note)}</p>` : ''}</div>
     <div class="stats four">${exStat(w)}<div><b>${doneSets(w)}</b><span>sets</span></div><div><b>${big(wt(volume(w, exOf)))}</b><span>${u()} volume</span></div><div><b>${dur(w).replace(' min', 'm').replace(' h ', 'h ')}</b><span>time</span></div></div>
-    ${ed ? '' : coachAfter(w)}${prs.length ? `<section><h2>${plural(prs.length, 'PR')}</h2><div class="list">${prs.map(prRow).join('')}</div></section>` : ''}
+    ${ed ? '' : newHTML(w) + coachAfter(w)}${prs.length ? `<section><h2>${plural(prs.length, 'PR')}</h2><div class="list">${prs.map(prRow).join('')}</div></section>` : ''}
     ${w.ex.map((x, i) => { const e = exOf(x.exId); return `<section><div class="hrow"><button class="grow" style="flex:1;min-height:44px" ${on(() => exPage(e.id))}><h2>${esc(e.name)}</h2></button>${ed ? `<button class="txt" ${on(() => { const c = copy(), old = W(); c.ex.splice(i, 1); save(c); toast('Exercise removed', () => save(old)); })}>Remove</button>` : ''}</div>${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}<div class="list">${x.sets.map((s, j) => `<button class="li" style="min-height:50px" ${on(() => setEditor(e, s, n => { const c = copy(), old = W(); if (n) c.ex[i].sets[j] = n; else { c.ex[i].sets.splice(j, 1); if (!c.ex[i].sets.length) c.ex.splice(i, 1); } save(c); if (!n) toast('Set deleted', () => save(old)); }))}><span class="n mut" style="width:26px">${badge(x.sets, j)}</span><span class="n">${setText(e, s, u())}</span><span class="grow sm mut">${esc([effort(s.rpe), s.note].filter(Boolean).join(', '))}</span></button>`).join('')}</div>${ed ? `<button class="txt" ${on(() => { const c = copy(), l = x.sets[x.sets.length - 1]; c.ex[i].sets.push({ ...l, id: uid(), note: '', rpe: null }); save(c); })}>Add set</button>` : ''}</section>`; }).join('')}
     ${ed ? `<div class="stackv"><button class="btn" ${on(() => picker('Add exercises', ids => { const c = copy(); ids.forEach(q => { const n = mkEx(q); n.sets.forEach(s => { s.done = true; s.at = c.start; }); c.ex.push(n); }); save(c); }))}>${ic('plus')} Add exercise</button><button class="btn pri" ${on(() => { ed = false; refresh(); })}>Done editing</button></div>`
     : `<div class="stackv"><button class="btn pri" ${on(() => fresh ? closeAll() : repeatWorkout(w))}>${fresh ? 'Done' : 'Do this workout again'}</button>${w.iv ? '' : `<button class="btn" ${on(() => { const r = toRoutine(w); Store.put('r:' + r.id, r); load(); refresh(); toast('Saved to your routines'); })}>Save as routine</button>`}</div>`}</div>`; },
@@ -434,9 +465,9 @@ function setEditor(e, s0, fn) {
 const ALIAS = { ohp: 'overhead press', rdl: 'romanian deadlift', db: 'dumbbell', bb: 'barbell', kb: 'kettlebell', bw: 'bodyweight', dl: 'deadlift', cgbp: 'close grip bench', bp: 'bench press', tri: 'triceps', bi: 'biceps', abs: 'abs', legs: 'quads' };
 const flat = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const hayC = new WeakMap(), hay = e => hayC.get(e) || (hayC.set(e, flat(e.name) + ' ' + flat([EQUIP[e.equip], MUSCLES[e.primary], MOVES[e.move]].join(''))), hayC.get(e));
-function findEx(f, like) {
+function findEx(f, like, from) {
   const words = f.q.toLowerCase().replace(/[’']/g, '').split(/[\s-]+/).filter(Boolean).flatMap(w => (ALIAS[w] || w).split(' ')).map(flat).filter(Boolean);
-  const all = [...custom.filter(e => !e.archived), ...LIBRARY].filter(e => (!f.m || e.primary === f.m || e.secondary.includes(f.m)) && (!f.e || e.equip === f.e) && (!f.v || e.move === f.v) && words.every(w => hay(e).includes(w)));
+  const all = (from || [...custom.filter(e => !e.archived), ...LIBRARY]).filter(e => (!f.m || e.primary === f.m || e.secondary.includes(f.m)) && (!f.e || e.equip === f.e) && (!f.v || e.move === f.v) && words.every(w => hay(e).includes(w)));
   const sim = like && new Map(subs(exOf(like), 400).map((e, i) => [e.id, 400 - i]));
   const cnt = e => (A.hist[e.id] || []).length;
   return all.filter(e => e.id !== like).sort((a, b) => sim ? (sim.get(b.id) || 0) - (sim.get(a.id) || 0) || a.name.localeCompare(b.name) : (f.m ? (b.primary === f.m) - (a.primary === f.m) : 0) || cnt(b) - cnt(a) || a.name.localeCompare(b.name));
@@ -448,8 +479,10 @@ function subs(e, n = 6) {
 }
 const exSub = e => [MUSCLES[e.primary], EQUIP[e.equip]].join(', ') + (e.custom ? ', yours' : '');
 const filtersHTML = (f, redraw) => `<div class="stackv"><input type="search" aria-label="Search exercises" placeholder="Search exercises" autocomplete="off" value="${esc(f.q)}" ${onIn(t => { f.q = t.value; redraw(); })}><div class="pills">${[['m', 'Muscle', MUSCLES], ['e', 'Equipment', EQUIP], ['v', 'Movement', MOVES]].map(([k, n, o]) => `<select aria-label="${n}" class="${f[k] ? 'on' : ''}" ${onCh(t => { f[k] = t.value; t.classList.toggle('on', !!t.value); redraw(); })}><option value="">${n}</option>${Object.entries(o).map(([v, l]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div></div>`;
-const noEx = (f, made) => `<div class="empty"><h3>No exercise matches</h3><p class="mut">Clear a filter, or add your own.</p><button class="btn" ${on(() => exEditor(null, made, f.q))}>Create exercise</button></div>`;
-const exList = (f, row, like, made) => { const l = findEx(f, like); return l.length ? `<p class="sm mut">${like ? 'Closest matches first' : plural(l.length, 'exercise')}</p>` + l.map(row).join('') : noEx(f, made); };
+const known = () => [...LIBRARY, ...MORE];
+const noEx = (f, made) => { const g = f.q.trim() && !f.m && !f.e && !f.v ? guess(f.q, known()) : null; return `<div class="empty"><h3>${g ? `“${esc(f.q.trim())}” isn’t in the library` : 'No exercise matches'}</h3><p class="mut">${g ? `${g.from ? `It looks closest to ${esc(g.from)}` : 'Going by the name'}: ${MUSCLES[g.primary].toLowerCase()}, ${EQUIP[g.equip].toLowerCase()}. Check that, then save it.` : 'Clear a filter, or add your own.'}</p><button class="btn" ${on(() => exEditor(null, made, f.q.trim()))}>${g ? 'Add it' : 'Create exercise'}</button></div>`; };
+/* searching also looks through the bigger database */
+const exList = (f, row, like, made) => { const l = findEx(f, like), m = f.q.trim() ? findEx(f, like, MORE).filter(e => !l.includes(e)) : []; return l.length || m.length ? `${l.length ? `<p class="sm mut">${like ? 'Closest matches first' : plural(l.length, 'exercise')}</p>` + l.map(row).join('') : ''}${m.length ? `<p class="sm mut" style="padding-top:18px">More from the exercise database</p>${m.slice(0, 40).map(row).join('')}${m.length > 40 ? '<p class="sm mut" style="padding:14px 0">Type more of the name to narrow it down.</p>' : ''}` : ''}` : noEx(f, made); };
 function libraryHTML() {
   const rows = () => exList(ui.eq, e => `<button class="li" ${on(() => exPage(e.id))}><span class="grow"><b>${esc(e.name)}</b><small>${exSub(e)}</small></span>${ic('right')}</button>`, null, id => { render(); exPage(id); });
   return `<div class="stackv">${filtersHTML(ui.eq, () => put($('#lib'), rows))}<button class="btn" ${on(() => exEditor(null, id => { render(); exPage(id); }))}>${ic('plus')} Create exercise</button><div class="list" id="lib">${rows()}</div></div>`;
@@ -465,9 +498,10 @@ function exPage(id) {
   let all = false; const metric = { wr: ['e1', 'Est. 1RM per session'], br: ['r', 'Best reps per session'], as: ['as', 'Least assistance per session'], t: ['t', 'Longest time per session'], dt: ['d', 'Distance per session'] };
   open(() => { const e = exOf(id), h = A.hist[id] || [], b = A.best[id] || {}, k = metric[e.track], keys = Object.keys(METRICS).filter(m => b[m]), S = subs(e), prs = A.prs.filter(p => p.exId === id);
     return `<div class="gap"><div class="chips"><span class="chip">${MUSCLES[e.primary]}</span><span class="chip">${EQUIP[e.equip]}</span><span class="chip">${MOVES[e.move]}</span></div>
-    ${active ? `<button class="btn pri" ${on(() => { active.ex.push(mkEx(id)); active.cur = [active.ex.length - 1, 0]; closeAll(); go('workout'); commit(); seeCur(); })}>Add to this workout</button>` : `<button class="btn pri" ${on(() => begin(e.name, () => [mkEx(id)]))}>Start with this exercise</button>`}
+    ${active ? `<button class="btn pri" ${on(() => { active.ex.push(mkNew(id)); active.cur = [active.ex.length - 1, 0]; closeAll(); go('workout'); commit(); seeCur(); })}>Add to this workout</button>` : `<button class="btn pri" ${on(() => begin(e.name, () => [mkEx(id)]))}>Start with this exercise</button>`}
     ${h.length ? `<section><h2>Records</h2><div class="list">${keys.map(m => `<div class="li"><span class="grow"><b>${METRICS[m].name}</b><small>${fmtD(b[m].at)}</small></span><span class="n">${METRICS[m].fmt(b[m].v, u())}</span></div>`).join('')}</div></section><section class="chart"><div class="hrow"><h2>${k[1]}</h2><span class="n" id="cv"></span></div><div id="ch"></div></section>` : ''}
-    ${e.cues.length ? `<section><h2>Form cues</h2><ul class="tips">${e.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>` : ''}
+    ${(() => { const g = guideOf(e); return `<section><h2>How to train it</h2><p><b>${g.sets === 1 ? '' : g.sets + ' sets of '}${span(e, g)}${['t', 'dt'].includes(e.track) ? '' : ' reps'}</b>${g.rest ? `, resting ${mmss(g.rest)}` : ''}</p><p class="mut" style="margin-top:6px">${esc(g.why)}</p></section>`; })()}
+    ${e.cues.length ? `<section><h2>${e.more ? 'How to do it' : 'Form cues'}</h2><ul class="tips">${e.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>` : ''}
     ${e.mistakes.length ? `<section><h2>Common mistakes</h2><ul class="tips">${e.mistakes.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>` : ''}
     ${e.secondary.length ? `<section><h2>Also works</h2><p>${e.secondary.map(m => MUSCLES[m]).join(', ')}</p></section>` : ''}
     ${S.length ? `<section><h2>Substitutes</h2><div class="list">${S.map(s => `<button class="li" ${on(() => exPage(s.id))}><span class="grow"><b>${esc(s.name)}</b><small>${exSub(s)}</small></span>${ic('right')}</button>`).join('')}</div></section>` : ''}
@@ -487,10 +521,14 @@ function lineChart(el, out, pts, fmt) {
   svg.onpointermove = at; svg.onpointerdown = at; svg.onpointerleave = () => show(pts.length - 1);
 }
 function exEditor(e, fn, name) {
-  const d = e ? { ...e, secondary: [...e.secondary] } : { id: 'c-' + uid(), name: name || '', primary: 'chest', secondary: [], equip: 'bb', move: 'iso', track: 'wr', cues: [], mistakes: [], custom: true }, used = e && A.hist[e.id];
-  const sel = (n, k, o, dis) => `<label class="f">${n}<select ${dis ? 'disabled' : ''} ${onCh(t => { d[k] = t.value; })}>${Object.entries(o).map(([v, l]) => `<option value="${v}" ${d[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  const L = open(() => `<div class="stackv" style="gap:18px"><label class="f">Name<input type="text" id="en" maxlength="80" autocomplete="off" value="${esc(d.name)}" ${onIn(t => { d.name = t.value; })}></label>${sel('Main muscle', 'primary', MUSCLES)}${sel('Equipment', 'equip', EQUIP)}${sel('Movement', 'move', MOVES)}${sel('What you log', 'track', { wr: 'Weight and reps', br: 'Reps, with optional added weight', as: 'Assisted reps', t: 'Time', dt: 'Distance and time' }, used)}${used ? '<p class="sm mut">This can’t change because you’ve already logged sets with it.</p>' : ''}<div><b>Other muscles</b><div class="chips" style="margin-top:8px">${Object.entries(MUSCLES).map(([k, n]) => `<button class="chip" aria-pressed="${d.secondary.includes(k)}" ${on(t => { const i = d.secondary.indexOf(k); i < 0 ? d.secondary.push(k) : d.secondary.splice(i, 1); t.setAttribute('aria-pressed', i < 0); })}>${n}</button>`).join('')}</div></div><label class="f">Form cues, one per line<textarea ${onIn(t => { d.cues = t.value.split('\n'); })}>${esc(d.cues.join('\n'))}</textarea></label><label class="f">Common mistakes, one per line<textarea ${onIn(t => { d.mistakes = t.value.split('\n'); })}>${esc(d.mistakes.join('\n'))}</textarea></label></div>`, { title: e ? 'Edit exercise' : 'New exercise',
-    foot: () => `<button class="btn pri wide big" ${on(() => { d.name = d.name.trim(); if (!d.name) { toast('Give it a name first'); return $('#en').focus(); } if ([...custom, ...LIBRARY].some(x => x.id !== d.id && !x.archived && flat(x.name) === flat(d.name))) return toast('You already have an exercise with that name'); const c = cleanExercise({ ...d, cues: d.cues.map(s => s.trim()), mistakes: d.mistakes.map(s => s.trim()), secondary: d.secondary.filter(m => m !== d.primary) }); Store.put('x:' + c.id, c); load(); close(L); fn(c.id); })}>Save exercise</button>` });
+  const d = e ? { ...e, secondary: [...e.secondary] } : { id: 'c-' + uid(), name: name && name === name.toLowerCase() ? name.replace(/(^|[\s-])[a-z]/g, m => m.toUpperCase()) : name || '', primary: 'chest', secondary: [], equip: 'bb', move: 'iso', track: 'wr', cues: [], mistakes: [], custom: true }, used = e && A.hist[e.id];
+  let touched = !!e, from = '';
+  const fill = () => { const g = !touched && d.name.trim() ? guess(d.name, known()) : null; if (g) { const { from: src, sure, ...v } = g; Object.assign(d, v); from = src ? `Filled in from ${src}, the closest match. Change anything that’s off.` : 'Filled in from the name. Change anything that’s off.'; } return !!g; };
+  fill();
+  const sel = (n, k, o, dis) => `<label class="f">${n}<select ${dis ? 'disabled' : ''} ${onCh(t => { d[k] = t.value; touched = true; })}>${Object.entries(o).map(([v, l]) => `<option value="${v}" ${d[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  let late = 0; const rest = () => `${from ? `<p class="sm why">${esc(from)}</p>` : ''}${sel('Main muscle', 'primary', MUSCLES)}${sel('Equipment', 'equip', EQUIP)}${sel('Movement', 'move', MOVES)}${sel('What you log', 'track', { wr: 'Weight and reps', br: 'Reps, with optional added weight', as: 'Assisted reps', t: 'Time', dt: 'Distance and time' }, used)}${used ? '<p class="sm mut">This can’t change because you’ve already logged sets with it.</p>' : ''}<div><b>Other muscles</b><div class="chips" style="margin-top:8px">${Object.entries(MUSCLES).map(([k, n]) => `<button class="chip" aria-pressed="${d.secondary.includes(k)}" ${on(t => { touched = true; const i = d.secondary.indexOf(k); i < 0 ? d.secondary.push(k) : d.secondary.splice(i, 1); t.setAttribute('aria-pressed', i < 0); })}>${n}</button>`).join('')}</div></div><label class="f">Form cues, one per line<textarea ${onIn(t => { touched = true; d.cues = t.value.split('\n'); })}>${esc(d.cues.join('\n'))}</textarea></label><label class="f">Common mistakes, one per line<textarea ${onIn(t => { d.mistakes = t.value.split('\n'); })}>${esc(d.mistakes.join('\n'))}</textarea></label>`;
+  const L = open(() => `<div class="stackv" style="gap:18px"><label class="f">Name<input type="text" id="en" maxlength="80" autocomplete="off" value="${esc(d.name)}" ${onIn(t => { d.name = t.value; clearTimeout(late); late = setTimeout(() => { const f = $('#exf'); if (f && fill()) put(f, rest); }, 350); })}></label><div class="stackv" id="exf" style="gap:18px">${rest()}</div></div>`, { title: e ? 'Edit exercise' : 'New exercise',
+    foot: () => `<button class="btn pri wide big" ${on(() => { clearTimeout(late); d.name = d.name.trim(); fill(); if (!d.name) { toast('Give it a name first'); return $('#en').focus(); } if ([...custom, ...LIBRARY, ...MORE].some(x => x.id !== d.id && !x.archived && flat(x.name) === flat(d.name))) return toast('You already have an exercise with that name'); const c = cleanExercise({ ...d, cues: d.cues.map(s => s.trim()), mistakes: d.mistakes.map(s => s.trim()), secondary: d.secondary.filter(m => m !== d.primary) }); Store.put('x:' + c.id, c); load(); close(L); fn(c.id); })}>Save exercise</button>` });
 }
 
 /* ---------- routines ---------- */
@@ -686,7 +724,7 @@ function lowPick(m) {
 const tipHTML = t => { const L = t.low ? lowPick(t.low) : null, h = `<i class="ti ${t.k}">${ic(TIP[t.k])}</i><span class="grow"><b>${esc(t.t)}</b><small>${esc(t.b)}</small></span>`; return `${t.ex ? `<button class="li tip" ${on(() => exPage(t.ex))}>${h}${ic('right')}</button>` : `<div class="li tip">${h}</div>`}${L ? `<button class="btn wide" style="margin:4px 0 12px" ${on(() => { const old = prog, c = JSON.parse(JSON.stringify(prog)); c.days[L.i].ex.push(defSlot(L.id, c)); savePlan(c); toast(`${exOf(L.id).name} added to ${L.day}`, () => savePlan(old)); })}>Add ${esc(exOf(L.id).name)} to ${esc(L.day)}</button>` : ''}`; };
 const tipList = l => `<div class="list">${l.map(tipHTML).join('')}</div>`;
 function coachAfter(w) {
-  const r = workoutReview(w, cctx()); if (r.off) return '';
+  const r = workoutReview(w, cctx()); if (r.off || r.fresh) return '';
   if (r.need) return `<section class="empty"><h3>Coach</h3><p class="mut">${plural(r.need, 'more workout')} and I’ll start reviewing each session. Until then, your weekly review is in Progress.</p></section>`;
   return `<section class="coach"><h2>Coach</h2>${r.head ? `<p class="hd">${esc(r.head)}</p>` : ''}${r.tips.length ? tipList(r.tips) : ''}${r.next.length ? `<h3 style="margin:16px 0 4px">Next time</h3><div class="list">${r.next.map(n => `<div class="li"><span class="grow"><b>${esc(exOf(n.ex).name)}</b><small>${esc(n.why)}</small></span><span class="n">${n.txt}</span></div>`).join('')}</div>` : w.pg ? '<p class="mut sm" style="margin-top:12px">Your plan has already set the next weights from this session.</p>' : ''}</section>`;
 }
@@ -745,7 +783,7 @@ function homeHTML() {
   ${card}
   ${newReview() ? `<button class="empty newr" ${on(() => weekPage(lastWeek()))}><span class="grow"><b>Your weekly review is ready</b><small>${esc(weekOf(lastWeek()).head)}</small></span>${ic('right')}</button>` : ''}
   <section><div class="hrow"><h2>${ui.wk ? 'That week' : 'This week'}</h2>${pv ? `<span class="sm mut">Week before ${big(wt(pv))} ${u()}</span>` : ''}</div><div class="stats"><div><b>${wk.length}</b><span>workout${wk.length === 1 ? '' : 's'}</span></div><div><b>${big(wt(v))}</b><span>${u()} lifted</span></div><div><b>${st}</b><span>week streak</span></div></div></section>
-  <section class="list">${link('food', 'Food today', plan ? `${big(eaten)} of ${big(makePlan(plan).k)} cals` : eaten ? big(eaten) + ' cals logged' : 'Set a daily target', () => { ui.food = 0; go('food'); if (!plan && !eaten) planPage(); })}${workouts.length ? link('bulb', 'Coach', 'How your training is going', () => { ui.hist = 'coach'; go('progress'); }) : ''}${link('book', 'Workout logs', 'Your past workouts', () => { ui.hist = 'history'; go('progress'); })}${link('stack', 'Exercise library', `Explore ${LIBRARY.length} exercises`, () => { ui.prog = 'ex'; go('programs'); })}${prog ? '' : link('build', 'Plan builder', 'Get a full plan built for you', () => buildPage())}${link('plus', 'Workout builder', 'Build your own routine', newRoutine)}</section>
+  <section class="list">${link('food', 'Food today', plan ? `${big(eaten)} of ${big(makePlan(plan).k)} cals` : eaten ? big(eaten) + ' cals logged' : 'Set a daily target', () => { ui.food = 0; go('food'); if (!plan && !eaten) planPage(); })}${workouts.length ? link('bulb', 'Coach', 'How your training is going', () => { ui.hist = 'coach'; go('progress'); }) : ''}${link('book', 'Workout logs', 'Your past workouts', () => { ui.hist = 'history'; go('progress'); })}${link('stack', 'Exercise library', `Search ${LIBRARY.length + MORE.length} exercises`, () => { ui.prog = 'ex'; go('programs'); })}${prog ? '' : link('build', 'Plan builder', 'Get a full plan built for you', () => buildPage())}${link('plus', 'Workout builder', 'Build your own routine', newRoutine)}</section>
   ${A.prs.length ? `<section><h2>Recent PRs</h2><div class="list">${A.prs.slice(0, 4).map(prRow).join('')}</div></section>` : ''}
   ${workouts.length ? `<section><h2>Recent workouts</h2><div class="list" id="rw">${workouts.slice(-3).reverse().map(wRow).join('')}</div></section>` : ''}</div>`;
 }
@@ -979,7 +1017,7 @@ $('#file').onchange = async e => {
     const text = await f.text(); let recs, note = '';
     if (/^\s*\{/.test(text)) { recs = readBackup(text); if (active) recs = recs.filter(r => r.k !== 'a:active'); }
     else {
-      const byName = new Map([...LIBRARY, ...custom].map(x => [x.name, x])), c = fromCSV(text, (id, n) => exMap.get(id) || byName.get(n)), at = Date.now();
+      const byName = new Map([...MORE, ...LIBRARY, ...custom].map(x => [x.name, x])), c = fromCSV(text, (id, n) => exMap.get(id) || byName.get(n)), at = Date.now();
       recs = [...c.custom.map(v => ({ k: 'x:' + v.id, v, at })), ...c.workouts.filter(w => !Store.get('w:' + w.id)).map(v => ({ k: 'w:' + v.id, v, at }))]; note = 'Workouts you already have are left alone.';
       if (!recs.length) return toast('Everything in that file is already here');
     }

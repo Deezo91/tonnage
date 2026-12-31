@@ -227,4 +227,4 @@ function readBackup(text) {
     return { k: r.k[0] + ':' + ('wrxup'.includes(r.k[0]) ? v.id : { a: 'active', s: 'settings', n: 'plan' }[r.k[0]] || cid(id)), v, at: num(r.at, 1e14) || 1 };
   });
 }
-if (typeof module !== 'undefined') module.exports = { analyse, livePRs, nextSet, prevSet, plateLoad, warmups, toCSV, fromCSV, parseCSV, e1rm, toU, fromU, tidy, LB, group, readBackup, volume, setText, cleanWorkout, mmss, clamp, num, cid, str };
+if (typeof module !== 'undefined') module.exports = { analyse, livePRs, nextSet, prevSet, plateLoad, warmups, toCSV, fromCSV, parseCSV, e1rm, toU, fromU, tidy, LB, group, readBackup, volume, setText, cleanExercise, cleanWorkout, mmss, clamp, num, cid, str };

@@ -150,4 +150,4 @@ function trends(ws, exOf, now) {
   const ids = {}; lifting(ws).forEach(w => w.ex.forEach(x => { if (work(x).length) ids[x.exId] = 1; }));
   return Object.keys(ids).flatMap(id => { const e = exOf(id), h = histOf(id, ws); if (h.length < 3 || h[h.length - 1].w.start < now - 28 * 864e5) return []; const r = h.filter(q => q.w.start > now - 56 * 864e5), v = q => { const s = bestSet(e, q.sets); return e.track === 'wr' ? s.w * (1 + s.r / 30) : e.track === 'as' ? null : e.track === 'br' ? (80 + s.w) * (1 + s.r / 30) : amount(e, s); }, a = r.length > 1 ? v(r[0]) : 0, b = v(h[h.length - 1]); return [{ id, n: h.length, s: liftState(e, h).s, pct: a && b != null ? Math.round((b / a - 1) * 100) : null, z: ['iso', 'core'].includes(e.move) ? 0 : 1 }]; }).sort((a, b) => b.z - a.z || b.n - a.n);
 }
-if (typeof module !== 'undefined') module.exports = { NEED, JOB, BIGN, histOf, liftState, nextGoal, workoutReview, weekReview, trends, setsBy, restSeen };
+if (typeof module !== 'undefined') module.exports = { bestSet, NEED, JOB, BIGN, histOf, liftState, nextGoal, workoutReview, weekReview, trends, setsBy, restSeen };

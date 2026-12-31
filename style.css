@@ -152,3 +152,5 @@ input.warn{border-color:var(--warn)!important;box-shadow:0 0 0 1px var(--warn)}.
 /* coach */
 .coach .hd{font-size:17px;font-weight:600;margin:4px 0 6px}.tip{align-items:flex-start!important;padding:14px 0!important}.tip small{line-height:1.45;margin-top:3px}.ti{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--s2)}.ti svg{width:17px;height:17px}.ti.good{background:var(--ok);color:var(--bg)}.ti.fix{background:var(--ink);color:var(--bg)}
 .todo{margin:0;padding-inline-start:20px;display:grid;gap:8px}.newr{display:flex;flex-direction:row;align-items:center;text-align:start;gap:12px;width:100%}.newr small{display:block;color:var(--mut);margin-top:3px}.st-up{color:var(--ok)!important}.st-stall,.st-down{color:var(--ink)!important;font-weight:600}
+
+.nw{align-items:flex-start!important;padding:14px 0!important}.nw small{line-height:1.45;margin-top:4px}.nw .grow{text-align:start}.nw .txt{flex:none}
