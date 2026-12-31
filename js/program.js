@@ -88,6 +88,28 @@ const RANGE = { pl: { S: [3, 5], C: [6, 10], I: [10, 15] }, pb: { C: [8, 12], I:
 const SETS = { new: { P: 3, C: 3, I: 2, S: 3 }, mid: { P: 4, C: 3, I: 3, S: 4 }, adv: { P: 4, C: 4, I: 3, S: 4 } };
 
 const FILL = 'glute-bridge bodyweight-squat push-up single-leg-hip-thrust dead-bug plank side-plank bicycle-crunch tibialis-raise'.split(' ');
+/* how the sets are set up. Per role: sets, lowest reps, highest reps, rest */
+const FOCUS = {
+  auto: { name: 'Recommended', sub: 'The usual mix for this kind of plan' },
+  power: { name: 'Power', sub: 'Heavy weight, 3 to 5 reps on the main lifts, about 3 minutes rest', P: [5, 3, 5, 180], C: [4, 5, 8, 150], I: [3, 8, 12, 90] },
+  size: { name: 'Bodybuilding', sub: 'Medium weight, 6 to 12 reps, up to 2 minutes rest', P: [4, 6, 10, 120], C: [3, 8, 12, 105], I: [3, 10, 15, 75] },
+  volume: { name: 'Volume', sub: 'Lighter weight, more sets, 8 to 20 reps, short rests', P: [5, 8, 12, 90], C: [4, 10, 15, 75], I: [4, 12, 20, 45] }
+};
+/* 5x5, German Volume and intervals are defined by their sets, so there's nothing to choose */
+const canFocus = style => !['s5', 'gvt', 'hiit'].includes(style);
+function focusSlot(f, role, level) { const r = (FOCUS[f] || {})[role === 'S' ? 'C' : role]; if (!r) return null; const b = level === 'new'; return { sets: Math.max(2, r[0] - (b ? 1 : 0)), lo: b && r[1] < 5 ? 5 : r[1], hi: b && r[1] < 5 ? 6 : r[2], rest: r[3] }; }
+const roleOf = (s, e) => s.main ? 'P' : ['iso', 'core'].includes(e.move) ? 'I' : 'C';
+/* change a plan that already exists. Lifts run by percentage or fixed reps, holds and cardio stay as they are */
+function refocus(p, f, exOf = libEx) {
+  const c = JSON.parse(JSON.stringify(p)), level = p.ans.level; c.ans.focus = f;
+  const base = f === 'auto' && p.style !== 'custom' ? { P: [...[SETS[level].P], ...({ ...RANGE0, ...RANGE[p.style] }).P, ({ ...REST0, ...REST[p.style] }).P], C: [SETS[level].C, ...({ ...RANGE0, ...RANGE[p.style] }).C, ({ ...REST0, ...REST[p.style] }).C], I: [SETS[level].I, ...({ ...RANGE0, ...RANGE[p.style] }).I, ({ ...REST0, ...REST[p.style] }).I] } : null;
+  c.days.forEach(d => (d.ex || []).forEach(s => {
+    const e = exOf(s.exId); if (s.sch !== 'dbl' || e.track === 't' || e.track === 'dt') return;
+    const role = roleOf(s, e), r = base ? { sets: base[role][0], lo: base[role][1], hi: base[role][2], rest: base[role][3] } : focusSlot(f, role, level); if (!r) return;
+    Object.assign(s, r); if (e.track === 'br' && !['vpull', 'vpush'].includes(e.move) && s.hi < 15) { s.lo = 10; s.hi = 15; }
+  }));
+  return c;
+}
 const libEx = id => LIBRARY.find(e => e.id === id) || null;
 const has = (id, gear) => { const e = libEx(id); if (!e) return false; const n = NEEDS[id]; if (n === 'no') return true; if (n && !gear.includes(n)) return false; const q = EQ_GEAR[e.equip] || e.equip; return q === 'bw' || gear.includes(q); };
 const safe = (id, inj) => !inj.some(k => AVOID[k] && AVOID[k].has(id));
@@ -104,7 +126,7 @@ const dayMins = ex => 5 + ex.reduce((a, s) => a + slotSecs(s), 0) / 60;
 function cleanAnswers(a) {
   const S = STYLES[a.style] ? a.style : 'fb', D = STYLES[S], near = (l, v) => l.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) ? x : b);
   const lens = S === 'hiit' ? [15, 20, 30, 45] : [30, 45, 60, 75, 90];
-  return { style: S, level: LEVELS.some(l => l[0] === a.level) ? a.level : 'mid', days: near(D.days, Number(a.days) || 3), weeks: near(D.weeks, Number(a.weeks) || 8), len: near(lens, Number(a.len) || (S === 'hiit' ? 20 : 60)),
+  return { style: S, focus: canFocus(S) && FOCUS[a.focus] ? a.focus : 'auto', level: LEVELS.some(l => l[0] === a.level) ? a.level : 'mid', days: near(D.days, Number(a.days) || 3), weeks: near(D.weeks, Number(a.weeks) || 8), len: near(lens, Number(a.len) || (S === 'hiit' ? 20 : 60)),
     gear: (Array.isArray(a.gear) ? a.gear : Object.keys(GEAR)).filter(g => GEAR[g]), inj: (Array.isArray(a.inj) ? a.inj : []).filter(g => INJURIES[g]) };
 }
 function buildProgram(a0) {
@@ -120,6 +142,7 @@ function buildProgram(a0) {
       if (!c.id) { (c.hurt ? hurt : gone).add(job); return; }
       const e = libEx(c.id), hold = e.track === 't', small = SETS[a.level][role] || 3;
       let s = { exId: c.id, sch: 'dbl', sets: small, lo: (G[role] || [8, 12])[0], hi: (G[role] || [8, 12])[1], rest: R[role] || 120, main };
+      Object.assign(s, focusSlot(a.focus, role, a.level));
       if (role === 'M' || role === 'V') s = { ...s, sch: 'pct', off: role === 'V' ? 8 : 0, sets: 5, lo: 5, hi: 5 };
       if (role === 'L') s = { ...s, sch: 'lin', sets: 5, lo: 5, hi: 5 };
       if (role === 'D') s = { ...s, sch: 'lin', sets: e.move === 'hinge' && e.equip !== 'bw' ? 1 : 3, lo: 5, hi: 5 };
@@ -300,4 +323,4 @@ function cleanProgram(p) {
   if (!days.length) throw new Error('A plan in this file is damaged.');
   return { id: cid(p.id), name: str(p.name, 80) || STYLES[ans.style].name, style: ans.style, at: num(p.at, 1e14), on: !!p.on, weeks: clamp(Math.round(num(p.weeks)) || 4, 1, 52), per: clamp(Math.round(num(p.per)) || days.length, 1, 7), ans, days, notes: (Array.isArray(p.notes) ? p.notes : []).map(n => str(n, 300)).filter(Boolean), skip: (Array.isArray(p.skip) ? p.skip : []).filter(Array.isArray).map(s => [num(s[0], 99), num(s[1], 9)]), rm: Object.fromEntries(Object.entries(p.rm && typeof p.rm === 'object' ? p.rm : {}).filter(([k, v]) => /^[\w-]{1,80}$/.test(k) && num(v, 1000)).map(([k, v]) => [k, num(v, 1000)])) };
 }
-if (typeof module !== 'undefined') module.exports = { STYLES, LEVELS, GEAR, GEAR_SETS, INJURIES, AVOID, POOL, HPOOL, DAYS, NEEDS, HIIT, buildProgram, weeklySets, planAt, place, tplIx, weekKind, hiitPhases, hiitAt, hiitSets, hiitMins, hiitWeek, cleanHiit, cleanProgram, cleanAnswers, dayMins, has, safe, maxOf, roundW };
+if (typeof module !== 'undefined') module.exports = { STYLES, FOCUS, canFocus, focusSlot, refocus, LEVELS, GEAR, GEAR_SETS, INJURIES, AVOID, POOL, HPOOL, DAYS, NEEDS, HIIT, buildProgram, weeklySets, planAt, place, tplIx, weekKind, hiitPhases, hiitAt, hiitSets, hiitMins, hiitWeek, cleanHiit, cleanProgram, cleanAnswers, dayMins, has, safe, maxOf, roundW };
